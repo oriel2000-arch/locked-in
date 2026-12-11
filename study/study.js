@@ -88,7 +88,7 @@ function windowAt(F, uc, y0, w, h, recess, pLit, opt = {}) {
       if (i === mull || j === tran) continue;                      // glazing bars: a mullion, a top-hung fanlight
       const fx = (i + 0.5) / nx;
       const shape = drawn ? 0.8 : 0.5 + 0.5 * Math.sin(fx * Math.PI);  // open curtains glow in the middle
-      pt(...at(F, uc - w / 2 + (i + 0.5) * w / nx, y0 + (j + 0.5) * h / ny, -recess), col, 0, b * shape, ORDER.lit, MK.cell, [0, 0, 0], 0.2, bay(i, j));
+      pt(...at(F, uc - w / 2 + (i + 0.5) * w / nx, y0 + (j + 0.5) * h / ny, -recess), col, 0, b * shape, ORDER.lit, MK.cell, [0, 0, 0], 0.14, bay(i, j));
     }
     // a concrete sill catches a little of the light
     for (let u = -w / 2; u < w / 2; u += 0.7) pt(...at(F, uc + u + 0.35, y0 - 0.08, 0.12), dim, 1, 0.06, ORDER.trim, MK.dash, F.u, 0.6);
@@ -122,7 +122,7 @@ slab.forEach(F => {
   if (!gable) for (let c = 0; c <= bays; c += 2) fragV(F, -F.len / 2 + c * bw, 0, BASE, -2.2, 3, 0.09, ORDER.edge, 0.9, 0.75);
   if (isFront) {
     curWin = rnd();
-    for (let i = 0; i < 28; i++) for (let j = 0; j < 13; j++) if (bay(i, j) < 0.55) pt(...at(F, -2.8 + i * 0.2, 0.3 + j * 0.2, -2.6), C('amber'), 0, 0.38, ORDER.lit, MK.cell, [0, 0, 0], 0.2, bay(i, j));
+    for (let i = 0; i < 28; i++) for (let j = 0; j < 13; j++) if (bay(i, j) < 0.55) pt(...at(F, -2.8 + i * 0.2, 0.3 + j * 0.2, -2.6), C('amber'), 0, 0.38, ORDER.lit, MK.cell, [0, 0, 0], 0.14, bay(i, j));
   }
   for (let f = 0; f < FLOORS; f++) {
     const y0 = BASE + f * FH;
@@ -174,7 +174,7 @@ svc.forEach(F => {
       const yb = BASE + f * FH + half * FH / 2, on = rnd() < 0.72, br = on ? 0.22 + rnd() * 0.3 : 0.02;
       const col = rnd() < 0.8 ? C('sodium') : C('amber');
       for (let k = 0; k <= 14; k++) { const t = k / 14, u = (half ? 0.8 - 1.6 * t : -0.8 + 1.6 * t); pt(...at(F, u, yb + t * FH / 2, -1.2), col, 5, br, ORDER.stair, MK.cell, [0, 0, 0], 0.16); }
-      for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) if (on && bay(i, j) < 0.7) pt(...at(F, -0.8 + i * 0.2, yb + FH / 2 + 0.1 + j * 0.2, -0.8), col, 5, br * 0.8, ORDER.stair, MK.cell, [0, 0, 0], 0.2);
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) if (on && bay(i, j) < 0.7) pt(...at(F, -0.8 + i * 0.2, yb + FH / 2 + 0.1 + j * 0.2, -0.8), col, 5, br * 0.8, ORDER.stair, MK.cell, [0, 0, 0], 0.14);
     }
   }
 });
@@ -209,7 +209,7 @@ function lowRise(x0, z0, len, floors, ax, pLit) {
   for (let f = 0; f < floors; f++) for (let c = 0; c < len / 3.2; c++) {
     const u = -len / 2 + c * 3.2 + 1.6, y = 1.0 + f * 2.8;
     if (rnd() < pLit) { curWin = rnd(); const col = pickCol(), b = 0.1 + Math.pow(rnd(), 1.5) * 0.3;
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) if (i !== 4 && j !== 4 && bay(i, j) < 0.25 + b * 1.2) pt(...at(F, u - 0.8 + i * 0.2, y + j * 0.2, 0), col, 8, b, ORDER.low, MK.cell, [0, 0, 0], 0.2, bay(i, j)); }
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) if (i !== 4 && j !== 4 && bay(i, j) < 0.25 + b * 1.2) pt(...at(F, u - 0.8 + i * 0.2, y + j * 0.2, 0), col, 8, b, ORDER.low, MK.cell, [0, 0, 0], 0.14, bay(i, j)); }
   }
   fragH(F, -len / 2, len / 2, floors * 2.8 + 0.6, 0, 8, 0.07, ORDER.low, 0.9, 0.55);
 }
@@ -331,7 +331,7 @@ const pointsMat = new THREE.ShaderMaterial({
         else if (g < 0.36) l *= 1.0 + uSnare*uReact*amt*1.1*formed;
         // ordered dither: the light level decides how many of the window's cells are on
         float vis = mix(1.0, step(aX.x, clamp(l*1.25, 0.0, 1.0)), smoothstep(0.5, 0.9, e));
-        b = (0.35 + 0.5*min(l, 1.4)) * vis * mix(0.3, 1.0, e);
+        b = (0.45 + 0.6*min(l, 1.4)) * vis * mix(0.3, 1.0, e);
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = max(-mv.z, 0.1);
@@ -341,7 +341,7 @@ const pointsMat = new THREE.ShaderMaterial({
       float fm = isDust ? 1.0 : smoothstep(0.6, 0.95, e);
       float mk = fm > 0.5 ? aMark.x : 0.0;
       float px = aX.y * uSize * uProj / d;
-      float minPx = mk < 0.5 ? uPR : mk > 2.5 && mk < 3.5 ? uPR*1.5 : uPR*3.0;
+      float minPx = mk < 0.5 ? uPR : mk > 2.5 && mk < 3.5 ? uPR : uPR*3.0;
       float sizePx = clamp(mix(uPR*(1.0 + h(id*3.3)), max(px, minPx), fm), uPR*0.9, 11.0*uPR);
       vec4 c0 = projectionMatrix * mv;
       vec4 c1 = projectionMatrix * modelViewMatrix * vec4(p + aMark.yzw, 1.0);
@@ -426,7 +426,8 @@ function resize() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
   const pr = renderer.getPixelRatio(); dith.uniforms.uRes.value.set(w * pr, h * pr);
-  U.uPR.value = pr; U.uAspect.value = w / h; U.uProj.value = (h * pr / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+  // marks are sized in device pixels, so a Retina screen gets finer grain rather than the same grain at double the light
+  U.uPR.value = 1; U.uAspect.value = w / h; U.uProj.value = (h * pr / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 }
 new ResizeObserver(resize).observe(host); resize();
 
@@ -518,7 +519,7 @@ function frame(now) {
   const target = ctl.auto ? cycle(t) : ctl.signal;
   sigSmooth += (target - sigSmooth) * Math.min(1, dt * (freeze != null ? 60 : 0.35));
   U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
-  dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell * renderer.getPixelRatio();
+  dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell;
   if (ctl.auto && slider) slider.value = target, slider.nextElementSibling.textContent = target.toFixed(2);
   listen(dt);
   // a slow float around the block, held back so it has room in the frame. The lens stays level and shifts up,
