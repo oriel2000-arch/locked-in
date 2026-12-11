@@ -34,11 +34,12 @@ const camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.5, 2000);
    THE TOWER, AS POINTS
    kind: 0 lit window, 1 unlit window, 2 slab line, 3 column/edge, 4 mass, 5 spine, 6 roof/mast, 7 lamp, 8 low-rise, 9 dust
    ===================================================================== */
-const home = [], colr = [], attr = [];   // attr: threshold, phase, kind, brightness
+const home = [], colr = [], attr = [], winId = [];   // attr: threshold, phase, kind, brightness; winId: shared by every point of one window
+let curWin = 0;
 const WIN = [C('amber'), C('orange'), C('red'), C('pink'), C('tv')];
 function pt(x, y, z, c, kind, bright, thrLo, thrHi) {
   home.push(x, y, z); colr.push(c.r, c.g, c.b);
-  attr.push(thrLo + rnd() * (thrHi - thrLo), rnd() * 6.283, kind, bright);
+  attr.push(thrLo + rnd() * (thrHi - thrLo), rnd() * 6.283, kind, bright); winId.push(kind === 0 ? curWin : rnd());
 }
 // thresholds set the order of formation: distant warm points and the beacon first, the silhouette last.
 // Dissolution runs in reverse, so edges go first and the last lit windows linger.
@@ -67,7 +68,7 @@ faces.forEach((F, fi) => {
     const wx = u0 + 0.25, ww = cw - 0.5, wy = y0 + 0.85, wh = 1.55;
     if (lit) {
       const r = rnd(), ci = r < 0.65 ? 0 : r < 0.85 ? 1 : r < 0.93 ? 2 : r < 0.98 ? 3 : 4;
-      const b = 0.55 + rnd() * 0.75, drawn = rnd() < 0.35;
+      const b = 0.55 + rnd() * 0.75, drawn = rnd() < 0.35; curWin = rnd();
       for (let i = 0; i < 11; i++) for (let j = 0; j < 8; j++) {
         const fx = (i + 0.5 + (rnd() - .5) * 0.7) / 11, fy = (j + 0.5 + (rnd() - .5) * 0.7) / 8;
         // open curtains: brighter in the middle, darker folds at the sides; drawn curtains: even glow
@@ -116,24 +117,25 @@ lowRise(-120, 70, 90, 2, true, 0.28);
 const TOWER_COUNT = home.length / 3;
 
 // dust: the noise the world forms from. Always drifting, at different depths and speeds.
-for (let k = 0; k < 90000; k++) { home.push(0, 0, 0); colr.push(...(rnd() < 0.9 ? [C('sodium').r, C('sodium').g, C('sodium').b] : [C('haze').r * 2, C('haze').g * 2, C('haze').b * 2])); attr.push(2, rnd() * 6.283, 9, 0.03 + rnd() * rnd() * 0.25); }
+for (let k = 0; k < 90000; k++) { winId.push(rnd()); home.push(0, 0, 0); colr.push(...(rnd() < 0.9 ? [C('sodium').r, C('sodium').g, C('sodium').b] : [C('haze').r * 2, C('haze').g * 2, C('haze').b * 2])); attr.push(2, rnd() * 6.283, 9, 0.03 + rnd() * rnd() * 0.25); }
 
 /* ---------------- the point material: formation, drift, audio ---------------- */
 const U = {
   uTime: { value: 0 }, uSignal: { value: 0 }, uDensity: { value: 1 }, uScale: { value: 1 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 },
-  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 }, uSize: { value: 0.5 },
+  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 }, uSize: { value: 0.5 }, uKick: { value: 0 }, uSnare: { value: 0 },
 };
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute(home, 3));
 geo.setAttribute('aColor', new THREE.Float32BufferAttribute(colr, 3));
 geo.setAttribute('aAttr', new THREE.Float32BufferAttribute(attr, 4));
+geo.setAttribute('aWin', new THREE.Float32BufferAttribute(winId, 1));
 geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow, uSize; uniform vec3 uCam;
-    attribute vec3 aColor; attribute vec4 aAttr;
+    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow, uSize, uKick, uSnare; uniform vec3 uCam;
+    attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin;
     varying vec3 vC; varying float vA; varying float vG;
     float h(float n){ return fract(sin(n)*43758.5453); }
     vec3 h3(float n){ return vec3(h(n), h(n+17.31), h(n+43.7)); }
@@ -155,7 +157,7 @@ const pointsMat = new THREE.ShaderMaterial({
       if (kind < 8.5) {
         // signal breathes a little at each point, so the edge of formation shimmers instead of marching
         float s = uSignal + 0.035*sin(uTime*0.4 + ph) + 0.02*sin(uTime*1.3 + ph*2.0);
-        float th = thr*0.84; e = smoothstep(th, th + 0.16, s);          // every point is home by full signal
+        float th = thr*0.7; e = smoothstep(th, th + 0.3, s);             // a wide band: windows arrive gradually, all home by full signal
         e = e*e*(3.0 - 2.0*e);
       }
       vec3 homeP = position;
@@ -170,7 +172,13 @@ const pointsMat = new THREE.ShaderMaterial({
       float b = bright;
       if (kind > 8.5) { b *= 0.6 + 0.4*sin(uTime*(0.3 + h(id)*0.8) + ph) + uHigh*uReact*1.4*step(0.92, h(id*7.0)); }
       else b *= mix(0.12, 1.0, e);                                    // unformed points are just dim warm dust
-      if (kind < 0.5) b *= 1.0 + uBass*uReact*0.18;                  // lit windows breathe with the bass, 10-20%
+      if (kind < 0.5) {
+        b *= 1.0 + uBass*uReact*0.15;                                 // every lit window breathes with the bass
+        float formed = smoothstep(0.85, 1.0, e);
+        float g = h(aWin*91.7), amt = 0.25 + 0.35*h(aWin*13.1);
+        if (g < 0.26) b *= 1.0 + uKick*uReact*amt*formed;              // some flats move with the kick
+        else if (g < 0.36) b *= 1.0 + uSnare*uReact*amt*0.8*formed;    // a few with the snare
+      }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = -mv.z;
       b *= exp(-d*0.0042);                                           // distance dissolves into the dark
@@ -306,7 +314,7 @@ async function startAudio() {
   const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(musicG); src.start(0, (Date.now() / 1000) % buf.duration);
 }
 const band = (lo, hi) => { const n = fft.length, f = ac.sampleRate / 2 / n; let s = 0, c = 0; for (let i = Math.floor(lo / f); i <= Math.min(n - 1, Math.ceil(hi / f)); i++) { s += fft[i]; c++; } return c ? s / c / 255 : 0; };
-const env = { bass: 0, mid: 0, high: 0 };
+const env = { bass: 0, mid: 0, high: 0 }, slow = { k: 0, s: 0 }, beat = { k: 0, s: 0 };
 function listen(dt) {
   if (!ac || !analyser) return;
   const s = U.uSignal.value, now = ac.currentTime;
@@ -318,14 +326,19 @@ function listen(dt) {
     const rate = v > env[k] ? 6 : 1.6; env[k] += (v - env[k]) * Math.min(1, dt * rate);
   }
   U.uBass.value = Math.max(0, env.bass - 0.35) * 1.8; U.uMid.value = env.mid; U.uHigh.value = env.high;
+  const k = band(40, 110), sn = band(1500, 4000);
+  slow.k += (k - slow.k) * Math.min(1, dt * 2.5); slow.s += (sn - slow.s) * Math.min(1, dt * 2.5);
+  beat.k = Math.max(beat.k * Math.exp(-dt * 5.5), Math.min(1, Math.max(0, (k - slow.k) * 5)));
+  beat.s = Math.max(beat.s * Math.exp(-dt * 6.5), Math.min(1, Math.max(0, (sn - slow.s) * 7)));
+  U.uKick.value = beat.k * s; U.uSnare.value = beat.s * s;
 }
 
 /* =====================================================================
    TIME: the signal cycle, the floating camera, the interface that recedes
    ===================================================================== */
 // automatic cycle for review: dark, forming, present, dissolving, dark again (about 110 s)
-const CYCLE = [[0, 0], [10, 0.02], [44, 1], [80, 1], [104, 0.02], [112, 0]];
-function cycle(t) { t %= 112; for (let i = 1; i < CYCLE.length; i++) if (t <= CYCLE[i][0]) { const [a, va] = CYCLE[i - 1], [b, vb] = CYCLE[i]; const u = (t - a) / (b - a); return va + (vb - va) * (u * u * (3 - 2 * u)); } return 0; }
+const CYCLE = [[0, 0], [10, 0.02], [62, 1], [104, 1], [130, 0.02], [138, 0]];
+function cycle(t) { t %= 138; for (let i = 1; i < CYCLE.length; i++) if (t <= CYCLE[i][0]) { const [a, va] = CYCLE[i - 1], [b, vb] = CYCLE[i]; const u = (t - a) / (b - a); return va + (vb - va) * (u * u * (3 - 2 * u)); } return 0; }
 
 const params = new URLSearchParams(location.hash.slice(1));
 if (params.has('signal')) { ctl.auto = false; ctl.signal = +params.get('signal'); }
@@ -338,7 +351,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const t = freeze ?? (now - t0) / 1000;
   const target = ctl.auto ? cycle(t) : ctl.signal;
-  sigSmooth += (target - sigSmooth) * Math.min(1, dt * (freeze != null ? 60 : 0.9));
+  sigSmooth += (target - sigSmooth) * Math.min(1, dt * (freeze != null ? 60 : 0.35));
   U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uDensity.value = ctl.density; U.uReact.value = ctl.react;
   half.uniforms.uTime.value = t; half.uniforms.uAbs.value = ctl.abstraction; half.uniforms.uCell.value = ctl.cell * renderer.getPixelRatio() / 1.5 * 1.5;
   U.uGlow.value = ctl.bloom;
