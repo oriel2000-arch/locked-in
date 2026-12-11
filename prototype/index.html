@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LOCKED IN visual prototype</title>
+<meta name="claude:search" content="A visual fidelity prototype for LOCKED IN: one composed, slowly drifting street-level view of an East London council tower block at dusk, with sodium street lamps, amber haze, glowing windows with curtains, a rooftop aerial with a red light, and photographic grain. Press S to see the signal fade into grain and haze.">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js"}}</script>
+<style>
+  html,body{margin:0;height:100%;background:#07080b;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  #stage canvas{width:100%!important;height:100%!important;display:block}
+  #veil{position:fixed;inset:0;background:#07080b;transition:opacity 2.4s ease;pointer-events:none;display:grid;place-items:center;color:#5d5850;font:500 12px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.3em}
+  #cap{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);color:rgba(240,228,210,.75);font:500 11px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.32em;text-transform:uppercase;opacity:0;transition:opacity .6s;pointer-events:none}
+  @media (prefers-reduced-motion:reduce){#veil{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="veil">LOCKED IN</div>
+<div id="cap"></div>
+<script type="module" src="proto.js"></script>
+</body>
+</html>
