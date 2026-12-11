@@ -896,7 +896,7 @@ new ResizeObserver(resize).observe(host); resize();
 /* =====================================================================
    SOUND: placeholder broadcast (generated locally), static between stations, smoothed analysis
    ===================================================================== */
-let ac = null, musicG, staticG, analyser, fft, stG = [];
+let ac = null, musicG, staticG, analyser, fft, stG = [], rx = [], whistle, whistleG, flutterLfo;
 // each placeholder station gets its own loop: a different tempo, bassline and chord
 const LOOPS = [   // placeholder broadcasts, one per station, in the station's genre
   { style: 'house', bpm: 124, bass: [0, 0, 3, 0, 5, 3, 0, -2], root: 110 },     // London Underground: house, garage
@@ -941,14 +941,34 @@ async function startAudio() {
   const master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
   musicG = ac.createGain(); musicG.gain.value = 0; musicG.connect(analyser); analyser.connect(master);
   staticG = ac.createGain(); staticG.gain.value = 0;
-  const lp = ac.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 2600; lp.Q.value = .35; lp.connect(staticG); staticG.connect(master);
-  const nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = nb.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = last * .6 + (Math.random() * 2 - 1) * .4; d[i] = last; }
+  const lp = ac.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 3200; lp.Q.value = .25; lp.connect(staticG); staticG.connect(master);
+  // FM between stations: bright hiss that swells and thins, crackle, the odd pop
+  const SR = ac.sampleRate, nb = ac.createBuffer(1, SR * 7, SR), d = nb.getChannelData(0); let last = 0, crack = 0;
+  for (let i = 0; i < d.length; i++) {
+    const t = i / SR, swish = 0.72 + 0.18 * Math.sin(t * 2 * Math.PI / 7 * 3) + 0.1 * Math.sin(t * 2 * Math.PI / 7 * 11 + 1);
+    last = last * .35 + (Math.random() * 2 - 1) * .65;
+    if (Math.random() < 14 / SR) crack = (Math.random() < 0.15 ? 1.6 : 0.7) * (Math.random() < 0.5 ? -1 : 1);
+    d[i] = last * swish * 0.8 + crack; crack *= 0.93;
+  }
   const ns = ac.createBufferSource(); ns.buffer = nb; ns.loop = true; ns.connect(lp); ns.start();
+  whistle = ac.createOscillator(); whistle.type = 'sine'; whistleG = ac.createGain(); whistleG.gain.value = 0; whistle.connect(whistleG); whistleG.connect(master); whistle.start();
+  const lfo = ac.createOscillator(); lfo.frequency.value = 6.3; lfo.start(); flutterLfo = lfo;
   musicG.gain.value = 1;
   // every station is always broadcasting; tuning only decides how much of each reaches you
-  STATIONS.forEach((S, i) => { const g = ac.createGain(); g.gain.value = 0; g.connect(musicG); stG[i] = g; if (S.el) ac.createMediaElementSource(S.el).connect(g); });
+  // each station reaches you through its own reception: drive into a soft clipper (breaking up), a lowpass (muffled),
+  // a flutter (wavering), then its level. Locked on, all of it is transparent.
+  const curve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1, a = Math.abs(x); curve[i] = a < 0.85 ? x : Math.sign(x) * (0.85 + 0.15 * Math.tanh((a - 0.85) / 0.15)); }
+  STATIONS.forEach((S, i) => {
+    const g = ac.createGain(); g.gain.value = 0; g.connect(musicG); stG[i] = g;
+    const drive = ac.createGain(), shaper = ac.createWaveShaper(), post = ac.createGain(), lpf = ac.createBiquadFilter(), am = ac.createGain(), depth = ac.createGain();
+    shaper.curve = curve; shaper.oversample = '2x'; lpf.type = 'lowpass'; lpf.frequency.value = 18000; lpf.Q.value = 0.7; depth.gain.value = 0;
+    flutterLfo.connect(depth); depth.connect(am.gain);
+    drive.connect(shaper); shaper.connect(post); post.connect(lpf); lpf.connect(am); am.connect(g);
+    rx[i] = { drive, post, lpf, am, depth, drop: 1 };
+    if (S.el) ac.createMediaElementSource(S.el).connect(drive);
+  });
   const bufs = await Promise.all(STATIONS.map((S, i) => S.el ? null : renderLoop(ac.sampleRate, S.loop || LOOPS[i % LOOPS.length])));
-  bufs.forEach((buf, i) => { if (!buf) return; const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(stG[i]); src.start(0, (Date.now() / 1000) % buf.duration); });
+  bufs.forEach((buf, i) => { if (!buf) return; const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(rx[i].drive); src.start(0, (Date.now() / 1000) % buf.duration); });
 }
 // the tapes: one media element each, streamed only while you're near that station. They run on a broadcast clock:
 // where you join is set by the time of day, so tuning away and back means you missed what played in between.
@@ -978,9 +998,37 @@ function listen(dt) {
   if (!ac || !analyser) return;
   const s = U.uSignal.value, now = ac.currentTime;
   tapes();
-  const nowMs = performance.now();
-  stG.forEach((g, i) => g && g.gain.setTargetAtTime(Math.pow(U.uSig.value[i], 1.4) * (nowMs < (STATIONS[i].gapUntil || 0) ? 0 : 1), now, 0.1));
-  staticG.gain.setTargetAtTime(0.02 + 0.32 * Math.pow(1 - s, 1.2), now, 0.1);
+  const nowMs = performance.now(), T = now;
+  // reception follows the dial itself (gliding), not the slower picture: you hear a station before its tower forms.
+  // level: how much reaches you; q: how clean it is. Close neighbours fight, the stronger pushing the weaker in and out.
+  let best = 0, clear = 0, nearD = 9;
+  const lv = [], qq = [], st = [], du = []; let bi = 0;
+  const fNow = freqAt(nav.view);
+  for (let i = 0; i < NS; i++) {
+    const d = Math.abs(nav.view - i), sm = x => x * x * (3 - 2 * x), cl = (a, b, x) => sm(Math.min(1, Math.max(0, (x - a) / (b - a))));
+    // two measures of nearness: along the walk, and in megahertz. Stations close on the band (92.3 and 92.5) bleed into each other
+    const dm = Math.abs(fNow - STATIONS[i].f);
+    lv[i] = Math.max(1 - cl(0.05, 0.36, d), 1 - cl(0.08, 0.35, dm)); qq[i] = Math.max(1 - cl(0.015, 0.22, d), 1 - cl(0.02, 0.2, dm)); nearD = Math.min(nearD, d); du[i] = d;
+    st[i] = lv[i] * (0.78 + 0.22 * Math.sin(T * 0.7 + i * 1.3) * Math.sin(T * 1.9 + i * 0.7)); if (st[i] > best) { best = st[i]; bi = i; }
+  }
+  for (let i = 0; i < NS; i++) {
+    const g = stG[i], r = rx[i]; if (!g || !r) continue;
+    // locked dead on a station, it owns the air: neighbours fall silent
+    const lockOn = 1 - Math.min(1, Math.max(0, (du[bi] - 0.01) / 0.04));
+    const capture = (best > 0 ? Math.min(1, Math.pow(st[i] / best, 2.2)) : 0) * (i === bi ? 1 : 1 - lockOn), q = qq[i], off = 1 - q;
+    if (Math.random() < off * dt * 2.5) r.drop = 0.15 + Math.random() * 0.4;                    // the signal drops out for a moment
+    r.drop += (1 - r.drop) * Math.min(1, dt * 7);
+    const gap = nowMs < (STATIONS[i].gapUntil || 0) ? 0 : 1;
+    g.gain.setTargetAtTime(lv[i] * capture * r.drop * gap, now, 0.06);
+    r.drive.gain.setTargetAtTime(1 + off * 4.5, now, 0.08); r.post.gain.setTargetAtTime(1 / (1 + off * 1.6), now, 0.08);
+    r.lpf.frequency.setTargetAtTime(700 + q * q * 17000, now, 0.08);
+    r.depth.gain.setTargetAtTime(off * 0.32 * lv[i], now, 0.1);
+    clear = Math.max(clear, lv[i] * q * capture);
+  }
+  staticG.gain.setTargetAtTime(0.015 + 0.3 * Math.pow(1 - clear, 1.3), now, 0.08);
+  // the heterodyne whistle: a thin tone that slides as you tune, only just off a station
+  const wd = nearD, wAmt = wd > 0.04 && wd < 0.34 ? Math.sin(Math.PI * (wd - 0.04) / 0.3) : 0;
+  whistle.frequency.setTargetAtTime(260 + wd * 7200, now, 0.05); whistleG.gain.setTargetAtTime(0.012 * wAmt * wAmt, now, 0.08);
   analyser.getByteFrequencyData(fft);
   // smoothed envelopes: quick to rise, slow to fall, so the city listens rather than flashes
   for (const [k, v] of [['bass', band(30, 140)], ['mid', band(300, 2000)], ['high', band(4000, 12000)]]) {
