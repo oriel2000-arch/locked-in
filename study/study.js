@@ -497,13 +497,13 @@ for (let k = 0; k < 18; k++) {
 const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.4;
 function dust(x, y, z, layer, b, m, size) { home.push(x, y, z); const c = rnd() < 0.88 ? C('sodium') : C('haze').multiplyScalar(2); colr.push(c.r, c.g, c.b); attr.push(layer, rnd() * 6.283, 9, b); winId.push(rnd()); mark.push(m, 0, 0, 0); extra.push(rnd(), size); towerIx.push(NS); }
 // near: a loose field around the camera, crosses and dots close enough to slide past
-for (let k = 0; k < 350; k++) { dust((rnd() - .5) * 180, 1 + Math.pow(rnd(), 1.4) * 70, (rnd() - .5) * 180, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
+for (let k = 0; k < 400; k++) { dust((rnd() - .5) * 180, 1 + Math.pow(rnd(), 1.4) * 70, (rnd() - .5) * 180, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
 // among the blocks: an even, sparse scatter
-for (let k = 0; k < 4500; k++) {
+for (let k = 0; k < 6000; k++) {
   dust((rnd() - .5) * 420, 1 + rnd() * 95, (rnd() - .5) * 420, 1, 0.03 + rnd() * rnd() * 0.2, MK.dot, 0.05);   // evenly, no clumps
 }
 // far: a faint shell low on the horizon, almost still
-for (let k = 0; k < 1750; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
+for (let k = 0; k < 2000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
@@ -547,7 +547,7 @@ const pointsMat = new THREE.ShaderMaterial({
       float id = ph*1000.0 + thr*97.0 + aX.x*13.0;
       if (h(id*1.3) > uDensity) { gl_Position = vec4(2.0,2.0,2.0,1.0); gl_PointSize = 0.0; return; }
       vec3 homeP = position; vec3 p; float e = 0.0; float b = bright;
-      int ti = int(aTower + 0.5); float sig = uSig[ti];
+      int ti = int(aTower + 0.5); float sig = uSig[ti]; float wv = 1.0;
       if (kind > 11.5) homeP += uFocus*0.85;                            // the far city keeps to the horizon, with a little parallax
       bool isDust = kind > 8.5 && kind < 9.5;
       if (isDust) {
@@ -559,7 +559,7 @@ const pointsMat = new THREE.ShaderMaterial({
         // near and middle dust tile around the camera, so you travel through it; the far shell rides with the view
         if (thr < 1.5) { float T = thr < 0.5 ? 180.0 : 420.0; vec2 rel = p.xz - uCam.xz; rel = mod(rel + T*0.5, T) - T*0.5; p.xz = uCam.xz + rel; }
         else p += uFocus;
-        b *= 0.55 + 0.45*sin(uTime*(0.3 + h(id)*0.8) + ph) + uHigh*uReact*1.2*step(0.93, h(id*7.0));
+        b *= (0.55 + 0.45*sin(uTime*(0.3 + h(id)*0.8) + ph) + uHigh*uReact*1.2*step(0.93, h(id*7.0))) * 1.6;
       } else {
         float s = sig + 0.035*sin(uTime*0.4 + ph) + 0.02*sin(uTime*1.3 + ph*2.0);
         float th = thr*0.7; e = smoothstep(th, th + 0.3, s); e = e*e*(3.0 - 2.0*e);
@@ -572,7 +572,7 @@ const pointsMat = new THREE.ShaderMaterial({
         p = mix(noiseP, target, e) + swirl*(1.0 - e*e);
         b *= mix(0.08, 1.0, e);
         // most of the block stays dark while it waits: a fifth drift as visible noise, the rest light up as they head home
-        b *= (h(id*5.1) < 0.1 ? 1.0 : smoothstep(0.12, 0.5, e)) * mix(uNear[ti], 1.0, smoothstep(0.1, 0.5, e));   // waiting noise only from the estates you're near
+        wv = (h(id*5.1) < 0.12 ? 1.0 : smoothstep(0.55, 0.85, e)) * mix(uNear[ti], 1.0, smoothstep(0.1, 0.5, e));   // waiting noise only from the estates you're near
         // darkness: large slow patches that take whole sections of the building away; lit flats hold on longer
         float n = vn(homeP*0.055 + vec3(0.0, uTime*0.004, uTime*0.006))*0.72 + vn(homeP*0.17 + 11.0)*0.28;
         float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.62 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
@@ -600,6 +600,7 @@ const pointsMat = new THREE.ShaderMaterial({
         float vis = mix(1.0, step(aX.x, clamp(l*1.25, 0.0, 1.0)), smoothstep(0.5, 0.9, e));
         b = (0.45 + 0.6*min(l, 1.4)) * vis * mix(0.3, 1.0, e);
       }
+      b *= wv;                                                          // waiting points stay dark until they're nearly home (windows included)
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = max(-mv.z, 0.1);
       b *= exp(-d*0.0028);
@@ -821,6 +822,7 @@ const params = new URLSearchParams(location.hash.slice(1));
 for (const k of ['density', 'size', 'eq', 'camera', 'neg', 'dither', 'cell', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
 const freeze = params.has('t') ? +params.get('t') : null;
 const nav = { u: params.has('f') ? uAt(+params.get('f')) : -0.45, v: 0, dir: 0, touched: false };
+nav.view = nav.u;   // what you see and hear: glides after the dial, about half a second behind a tap
 const sig = new Array(NS).fill(0);
 
 const clampU = u => Math.max(-EDGE, Math.min(NS - 1 + EDGE, u));
@@ -868,13 +870,14 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const t = freeze ?? (now - t0) / 1000;
   if (freeze == null) steer(dt);
+  nav.view = freeze != null ? nav.u : nav.view + (nav.u - nav.view) * Math.min(1, dt * 6);
   // each station's signal: strongest on its frequency, gone a third of the way to the next. Lock-in is slow, letting go quicker.
   let amb = 0;
   for (let i = 0; i < NS; i++) {
-    const target = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(nav.u - i) - 0.03) / 0.27)));
+    const target = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(nav.view - i) - 0.03) / 0.27)));
     sig[i] += (target - sig[i]) * Math.min(1, freeze != null ? 1 : dt * (target > sig[i] ? 0.45 : 0.8));
     U.uSig.value[i] = sig[i]; amb = Math.max(amb, sig[i]);
-    U.uNear.value[i] = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(nav.u - i) - 0.3) / 0.5)));
+    U.uNear.value[i] = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(nav.view - i) - 0.3) / 0.5)));
   }
   U.uSig.value[NS] = amb;
   U.uSignal.value = amb; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
@@ -884,29 +887,29 @@ function frame(now) {
   // The lens stays level and shifts up, so verticals stay vertical.
   camT += dt * ctl.camera * (freeze != null ? 0 : 1);
   const ct = freeze != null ? freeze * ctl.camera : camT;
-  const fx = along(nav.u, i => STATIONS[i].mid.x), fz = along(nav.u, i => STATIONS[i].mid.z);
-  const edgeOut = nav.u < 0 ? -nav.u : nav.u > NS - 1 ? nav.u - NS + 1 : 0;
-  const gap = nav.u > 0 && nav.u < NS - 1 ? Math.sin(Math.PI * (nav.u - Math.floor(nav.u))) : 0;
-  const face = along(nav.u, i => STATIONS[i].site.rot);
+  const fx = along(nav.view, i => STATIONS[i].mid.x), fz = along(nav.view, i => STATIONS[i].mid.z);
+  const edgeOut = nav.view < 0 ? -nav.view : nav.view > NS - 1 ? nav.view - NS + 1 : 0;
+  const gap = nav.view > 0 && nav.view < NS - 1 ? Math.sin(Math.PI * (nav.view - Math.floor(nav.view))) : 0;
+  const face = along(nav.view, i => STATIONS[i].site.rot);
   const ang = 0.45 - face + ct * 0.012 + 0.15 * Math.sin(ct * 0.013);
-  const scale = Math.max(0.8, Math.min(1.35, along(nav.u, i => STATIONS[i].size) / 71.5));   // bigger estates, further back
-  estatePts.forEach((p, i) => { p.visible = Math.abs(nav.u - i) < 1.3; });
+  const scale = Math.max(0.8, Math.min(1.35, along(nav.view, i => STATIONS[i].size) / 71.5));   // bigger estates, further back
+  estatePts.forEach((p, i) => { p.visible = Math.abs(nav.view - i) < 1.3; });
   const rad = (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 55 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
   const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029) + 10 * gap;
   camera.position.set(fx + Math.sin(ang) * rad, hgt, fz + Math.cos(ang) * rad);
   camera.lookAt(fx, hgt, fz);
   camera.updateProjectionMatrix();
-  const focusY = along(nav.u, i => STATIONS[i].TH * 0.5 + 3) + 3 * Math.sin(ct * 0.009);
+  const focusY = along(nav.view, i => STATIONS[i].TH * 0.5 + 3) + 3 * Math.sin(ct * 0.009);
   camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   U.uCam.value.copy(camera.position); U.uFocus.value.set(fx, 0, fz);
   // the dial: frequency at the bottom, brightening as a station comes in; its identity settles under it when locked
-  const f = freqAt(nav.u), locked = amb > 0.85 && Math.abs(nav.u - Math.round(nav.u)) < 0.04;
+  const f = freqAt(nav.view), locked = amb > 0.85 && Math.abs(nav.view - Math.round(nav.view)) < 0.04;
   freqEl.textContent = f.toFixed(1);
   dialEl.style.opacity = (0.32 + 0.68 * amb).toFixed(3);
   nameEl.style.opacity = locked ? 1 : 0;
   creditEl.style.opacity = locked ? 1 : 0;
-  if (locked) { const S = STATIONS[Math.round(nav.u)]; nameEl.textContent = S.name; creditEl.textContent = S.credit || ''; }
+  if (locked) { const S = STATIONS[Math.round(nav.view)]; nameEl.textContent = S.name; creditEl.textContent = S.credit || ''; }
   composer.render();
   requestAnimationFrame(frame);
 }
