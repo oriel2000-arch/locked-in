@@ -497,13 +497,13 @@ for (let k = 0; k < 18; k++) {
 const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.4;
 function dust(x, y, z, layer, b, m, size) { home.push(x, y, z); const c = rnd() < 0.88 ? C('sodium') : C('haze').multiplyScalar(2); colr.push(c.r, c.g, c.b); attr.push(layer, rnd() * 6.283, 9, b); winId.push(rnd()); mark.push(m, 0, 0, 0); extra.push(rnd(), size); towerIx.push(NS); }
 // near: a loose field around the camera, crosses and dots close enough to slide past
-for (let k = 0; k < 700; k++) { dust((rnd() - .5) * 180, 1 + Math.pow(rnd(), 1.4) * 70, (rnd() - .5) * 180, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
+for (let k = 0; k < 350; k++) { dust((rnd() - .5) * 180, 1 + Math.pow(rnd(), 1.4) * 70, (rnd() - .5) * 180, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
 // among the blocks: an even, sparse scatter
-for (let k = 0; k < 9000; k++) {
+for (let k = 0; k < 4500; k++) {
   dust((rnd() - .5) * 420, 1 + rnd() * 95, (rnd() - .5) * 420, 1, 0.03 + rnd() * rnd() * 0.2, MK.dot, 0.05);   // evenly, no clumps
 }
 // far: a faint shell low on the horizon, almost still
-for (let k = 0; k < 3500; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
+for (let k = 0; k < 1750; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
@@ -572,7 +572,7 @@ const pointsMat = new THREE.ShaderMaterial({
         p = mix(noiseP, target, e) + swirl*(1.0 - e*e);
         b *= mix(0.08, 1.0, e);
         // most of the block stays dark while it waits: a fifth drift as visible noise, the rest light up as they head home
-        b *= (h(id*5.1) < 0.2 ? 1.0 : smoothstep(0.12, 0.5, e)) * mix(uNear[ti], 1.0, smoothstep(0.1, 0.5, e));   // waiting noise only from the estates you're near
+        b *= (h(id*5.1) < 0.1 ? 1.0 : smoothstep(0.12, 0.5, e)) * mix(uNear[ti], 1.0, smoothstep(0.1, 0.5, e));   // waiting noise only from the estates you're near
         // darkness: large slow patches that take whole sections of the building away; lit flats hold on longer
         float n = vn(homeP*0.055 + vec3(0.0, uTime*0.004, uTime*0.006))*0.72 + vn(homeP*0.17 + 11.0)*0.28;
         float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.62 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
