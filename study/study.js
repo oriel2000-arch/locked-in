@@ -18,7 +18,7 @@ let seed = 2211995;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 /* ---------------- controls (temporary, for development) ---------------- */
-const ctl = { signal: 0, auto: true, density: 1, camera: 1, abstraction: 0.88, cell: 4, bloom: 0.35, react: 1 };
+const ctl = { signal: 0, auto: true, density: 1, size: 0.5, camera: 1, abstraction: 0.88, cell: 4, bloom: 0.35, react: 1 };
 
 /* ---------------- renderer ---------------- */
 const host = document.getElementById('stage');
@@ -68,8 +68,8 @@ faces.forEach((F, fi) => {
     if (lit) {
       const r = rnd(), ci = r < 0.65 ? 0 : r < 0.85 ? 1 : r < 0.93 ? 2 : r < 0.98 ? 3 : 4;
       const b = 0.55 + rnd() * 0.75, drawn = rnd() < 0.35;
-      for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) {
-        const fx = (i + 0.5 + (rnd() - .5) * 0.6) / 7, fy = (j + 0.5 + (rnd() - .5) * 0.6) / 5;
+      for (let i = 0; i < 11; i++) for (let j = 0; j < 8; j++) {
+        const fx = (i + 0.5 + (rnd() - .5) * 0.7) / 11, fy = (j + 0.5 + (rnd() - .5) * 0.7) / 8;
         // open curtains: brighter in the middle, darker folds at the sides; drawn curtains: even glow
         const shape = drawn ? 0.85 : 0.55 + 0.45 * Math.sin(fx * Math.PI);
         pt(...at(wx + fx * ww, wy + fy * wh), WIN[ci], 0, b * shape, ...ORDER.lit);
@@ -116,13 +116,13 @@ lowRise(-120, 70, 90, 2, true, 0.28);
 const TOWER_COUNT = home.length / 3;
 
 // dust: the noise the world forms from. Always drifting, at different depths and speeds.
-for (let k = 0; k < 60000; k++) { home.push(0, 0, 0); colr.push(...(rnd() < 0.9 ? [C('sodium').r, C('sodium').g, C('sodium').b] : [C('haze').r * 2, C('haze').g * 2, C('haze').b * 2])); attr.push(2, rnd() * 6.283, 9, 0.03 + rnd() * rnd() * 0.25); }
+for (let k = 0; k < 90000; k++) { home.push(0, 0, 0); colr.push(...(rnd() < 0.9 ? [C('sodium').r, C('sodium').g, C('sodium').b] : [C('haze').r * 2, C('haze').g * 2, C('haze').b * 2])); attr.push(2, rnd() * 6.283, 9, 0.03 + rnd() * rnd() * 0.25); }
 
 /* ---------------- the point material: formation, drift, audio ---------------- */
 const U = {
   uTime: { value: 0 }, uSignal: { value: 0 }, uDensity: { value: 1 }, uScale: { value: 1 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 },
-  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 },
+  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 }, uSize: { value: 0.5 },
 };
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute(home, 3));
@@ -132,7 +132,7 @@ geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow; uniform vec3 uCam;
+    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow, uSize; uniform vec3 uCam;
     attribute vec3 aColor; attribute vec4 aAttr;
     varying vec3 vC; varying float vA; varying float vG;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -178,11 +178,11 @@ const pointsMat = new THREE.ShaderMaterial({
       float sz = kind < 0.5 ? 1.9 : kind < 1.5 ? 1.2 : kind == 7.0 && bright > 1.0 ? 2.6 : kind > 8.5 ? 1.1 : 1.15;
       // selective glow: only lit windows and lamp heads carry a soft halo, built into the point itself
       vG = (kind < 0.5 || (kind == 7.0 && bright > 1.0)) ? uGlow * e : 0.0;
-      gl_PointSize = clamp(sz * uScale * 220.0 / d, 1.0, 14.0) * (1.0 + 2.5*vG);
+      gl_PointSize = clamp(sz * uScale * uSize * 220.0 / d, 0.8, 7.0) * (1.0 + 1.6*vG);
       gl_Position = projectionMatrix * mv;
     }`,
   fragmentShader: `varying vec3 vC; varying float vA; varying float vG;
-    void main(){ float r = length(gl_PointCoord - 0.5)*2.0; float k = 1.0/(1.0 + 2.5*vG);
+    void main(){ float r = length(gl_PointCoord - 0.5)*2.0; float k = 1.0/(1.0 + 1.6*vG);
       float a = smoothstep(k, k*0.15, r) + vG*0.22*exp(-r*r*5.0)*(1.0 - smoothstep(0.8,1.0,r));
       gl_FragColor = vec4(vC*vA*a, 1.0); }`,
 });
@@ -329,7 +329,7 @@ function cycle(t) { t %= 112; for (let i = 1; i < CYCLE.length; i++) if (t <= CY
 
 const params = new URLSearchParams(location.hash.slice(1));
 if (params.has('signal')) { ctl.auto = false; ctl.signal = +params.get('signal'); }
-for (const k of ['density', 'camera', 'abstraction', 'cell', 'bloom', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
+for (const k of ['density', 'size', 'camera', 'abstraction', 'cell', 'bloom', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
 const freeze = params.has('t') ? +params.get('t') : null;
 
 let camT = 0, last = performance.now(), sigSmooth = 0;
@@ -339,7 +339,7 @@ function frame(now) {
   const t = freeze ?? (now - t0) / 1000;
   const target = ctl.auto ? cycle(t) : ctl.signal;
   sigSmooth += (target - sigSmooth) * Math.min(1, dt * (freeze != null ? 60 : 0.9));
-  U.uSignal.value = sigSmooth; U.uTime.value = t; U.uDensity.value = ctl.density; U.uReact.value = ctl.react;
+  U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uDensity.value = ctl.density; U.uReact.value = ctl.react;
   half.uniforms.uTime.value = t; half.uniforms.uAbs.value = ctl.abstraction; half.uniforms.uCell.value = ctl.cell * renderer.getPixelRatio() / 1.5 * 1.5;
   U.uGlow.value = ctl.bloom;
   if (ctl.auto && slider) slider.value = target, slider.nextElementSibling.textContent = target.toFixed(2);
@@ -368,8 +368,8 @@ const begin = document.getElementById('begin');
 begin.addEventListener('click', async () => { begin.classList.add('gone'); lastMove = performance.now(); try { await startAudio(); } catch (e) {} });
 
 const panel = document.getElementById('dev');
-const defs = [['signal', 0, 1, 0.01], ['density', 0.1, 1, 0.01], ['camera', 0, 3, 0.01], ['abstraction', 0, 1, 0.01], ['cell', 2.5, 10, 0.1], ['bloom', 0, 1.5, 0.01], ['react', 0, 2.5, 0.01]];
-const label = { signal: 'Signal', density: 'Particle density', camera: 'Camera movement', abstraction: 'Abstraction', cell: 'Halftone size', bloom: 'Bloom', react: 'Audio reactivity' };
+const defs = [['signal', 0, 1, 0.01], ['density', 0.1, 1, 0.01], ['size', 0.2, 1.5, 0.01], ['camera', 0, 3, 0.01], ['abstraction', 0, 1, 0.01], ['cell', 2.5, 10, 0.1], ['bloom', 0, 1.5, 0.01], ['react', 0, 2.5, 0.01]];
+const label = { signal: 'Signal', density: 'Particle density', size: 'Particle size', camera: 'Camera movement', abstraction: 'Abstraction', cell: 'Halftone size', bloom: 'Bloom', react: 'Audio reactivity' };
 let slider = null;
 panel.innerHTML = '<div class="row"><label><input type="checkbox" id="auto" checked> Auto cycle</label><span class="k">D hides</span></div>' +
   defs.map(([k, a, b, s]) => `<div class="row"><span>${label[k]}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${ctl[k]}" data-k="${k}"><output>${(+ctl[k]).toFixed(2)}</output></div>`).join('');
