@@ -18,7 +18,7 @@ let seed = 2211995;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 /* ---------------- controls (temporary, for development) ---------------- */
-const ctl = { signal: 0, auto: true, density: 1, size: 0.5, eq: 0.8, camera: 1, abstraction: 0.88, cell: 4, bloom: 0.35, react: 1 };
+const ctl = { signal: 0, auto: true, density: 1, size: 0.61, eq: 1, camera: 1, abstraction: 0, cell: 2.5, bloom: 0, react: 2.5 };
 
 /* ---------------- renderer ---------------- */
 const host = document.getElementById('stage');
@@ -67,7 +67,7 @@ faces.forEach((F, fi) => {
     const lit = rnd() < 0.36;
     const wx = u0 + 0.25, ww = cw - 0.5, wy = y0 + 0.85, wh = 1.55;
     if (lit) {
-      const r = rnd(), ci = r < 0.65 ? 0 : r < 0.85 ? 1 : r < 0.93 ? 2 : r < 0.98 ? 3 : 4;
+      const r = rnd(), ci = r < 0.62 ? 0 : r < 0.80 ? 1 : r < 0.87 ? 2 : r < 0.92 ? 3 : 4;
       const b = 0.55 + rnd() * 0.75, drawn = rnd() < 0.35; curWin = rnd();
       for (let i = 0; i < 11; i++) for (let j = 0; j < 8; j++) {
         const fx = (i + 0.5 + (rnd() - .5) * 0.7) / 11, fy = (j + 0.5 + (rnd() - .5) * 0.7) / 8;
@@ -172,6 +172,10 @@ const pointsMat = new THREE.ShaderMaterial({
       float b = bright;
       if (kind > 8.5) { b *= 0.6 + 0.4*sin(uTime*(0.3 + h(id)*0.8) + ph) + uHigh*uReact*1.4*step(0.92, h(id*7.0)); }
       else b *= mix(0.12, 1.0, e);                                    // unformed points are just dim warm dust
+      if (kind < 0.5 && aColor.b > aColor.r) {
+        float ft = uTime*(6.0 + 5.0*h(aWin*3.7)) + aWin*40.0;
+        b *= 0.7 + 0.2*sin(ft) + 0.15*sin(ft*2.3 + 1.0) + 0.25*step(0.86, h(floor(uTime*3.0) + aWin*17.0));
+      }
       if (kind < 0.5) {
         b *= 1.0 + uBass*uReact*0.15;                                 // every lit window breathes with the bass
         float formed = smoothstep(0.85, 1.0, e);
