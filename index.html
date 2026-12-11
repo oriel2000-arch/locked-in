@@ -20,6 +20,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js"}}</script>
 </head>
 <body>
 <div id="app" style="position:fixed;inset:0;display:flex;flex-direction:column">
@@ -36,9 +37,11 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
 .editor button{flex:1;height:38px;border-radius:7px;background:#1f2633;border:1px solid #33405a;color:#e6ebf3;font-size:13px}
 .editor textarea{width:100%;background:#06080c;color:#9fd3ff;border:1px solid #2a3142;border-radius:6px;font:11px/1.4 ui-monospace,Menlo,monospace;padding:6px}
 .editor small{color:#9fd3ff}
-#view>*:not(#sv){z-index:5}
+#view>*:not(#city){z-index:5}
+#city{position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,#0f1626 0%,#1f2538 38%,#4a3a3c 66%,#5d4236 78%,#2a1f1b 100%)}
+#city canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
 /* the picture shares the signal: snow, rolling bars and tracking wobble rise as reception falls */
-#view>#snow{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;image-rendering:pixelated;opacity:0;mix-blend-mode:screen}
+#view>#snow{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;opacity:0;mix-blend-mode:screen}
 #view>.roll{position:absolute;inset:-20% 0;z-index:2;pointer-events:none;opacity:0;background:repeating-linear-gradient(180deg,rgba(255,255,255,0) 0 38px,rgba(255,255,255,.10) 38px 44px,rgba(0,0,0,.28) 44px 52px,rgba(255,255,255,0) 52px 140px);animation:roll 2.6s linear infinite;mix-blend-mode:overlay}
 @keyframes roll{from{transform:translateY(0)}to{transform:translateY(140px)}}
 #view>.flash{position:absolute;inset:0;z-index:3;pointer-events:none;background:#fff;opacity:0}
@@ -67,7 +70,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
 .dlist button:active{background:#1e2430}
 </style>
 <div id="view">
-  <div id="sv"><div class="svb"></div><div class="svb"></div><div class="svb"></div></div>
+  <div id="city"></div>
   <div class="fx"></div>
   <canvas id="snow" aria-hidden="true"></canvas>
   <div class="roll" id="roll" aria-hidden="true"></div>
@@ -80,7 +83,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
   <canvas id="mini" class="off" aria-label="Small map of East London showing transmitters and your position"></canvas>
   <div class="hud" id="hud"></div>
   <div class="note" id="note"></div>
-  <div class="hint">The radio drives. Seek, scan or press a preset<br>and it takes you towards the signal.</div>
+  <div class="hint" style="display:none">The radio drives. Seek, scan or press a preset<br>and it takes you towards the signal.</div>
 </div>
 <style>
 /* Faceplate: product photo (1000×321), stand-in until our own stereo is photographed. All positions are in that photo's pixels ÷ 10 = cqw */
@@ -379,125 +382,48 @@ const beatLen=s=>60000/bpmOf(s);
 
 /* ---------- radio-driven navigation ---------- */
 const stationAt=f=>STATIONS.find(s=>Math.abs(s.freq-f)<.05);
-function homeIn(){const s=stationAt(S.freq);if(!s||!S.on||!pano)return false;if(strength(dist(s),s)>=s.cap*.75)return false;goTo('TUNING IN  ·  '+s.freq.toFixed(1),PL.arrive[s.id]||{lat:s.lat,lng:s.lng},s);return true}
+function homeIn(){const s=stationAt(S.freq);if(!s||!S.on)return false;if(!S.hyper&&strength(dist(s),s)>=s.cap*.75)return false;goTo('TUNING IN  ·  '+s.freq.toFixed(1),s);return true}
 
-/* ---------- places: start point and each station's arrival spot (editable with #edit) ---------- */
-const EDIT=location.hash==='#edit';
-const PLACES_DEFAULT={start:{lat:51.5262,lng:-0.0779,heading:0},arrive:{
-  kool:{lat:51.5470,lng:-0.0563,heading:90},
-  s2:{lat:51.5277,lng:-0.0207,heading:90},
-  ghost:{lat:51.5590,lng:-0.0080,heading:20}}};
-let PL=JSON.parse(JSON.stringify(PLACES_DEFAULT));
-try{const o=JSON.parse(localStorage.getItem('lockedin.places')||'null');if(o){if(o.start)PL.start=o.start;Object.assign(PL.arrive,o.arrive||{})}}catch(e){}
-const savePL=()=>{try{localStorage.setItem('lockedin.places',JSON.stringify(PL))}catch(e){}};
-S.car=toXY(PL.start.lat,PL.start.lng);
-
-/* ---------- street view: three stacked panoramas, so hyperlapse frames load out of sight and fade in ---------- */
-let G=null,pano=null,sv=null,bufs=[],front=0,SRCOPT={};
-const FR=400,LOAD_MS=420;
+/* ---------- driving the invented city: the car drifts along the street grid; tuning flies you over the roofs ---------- */
+const GRID=.12,snap=v=>Math.round(v/GRID)*GRID;
 const note=t=>{$('note').textContent=t;$('note').classList.toggle('show',!!t)};
 const hud=t=>{if(t)$('hud').textContent=t;$('hud').classList.toggle('show',!!t)};
-function makePano(el){return new G.StreetViewPanorama(el,{position:{lat:PL.start.lat,lng:PL.start.lng},pov:{heading:PL.start.heading||0,pitch:0},zoom:0,disableDefaultUI:true,linksControl:EDIT,clickToGo:EDIT,keyboardShortcuts:false,showRoadLabels:false,motionTracking:false,motionTrackingControl:false,addressControl:false,fullscreenControl:false,panControl:false,zoomControl:false,enableCloseButton:false,imageDateControl:false})}
-const showFront=()=>bufs.forEach((b,i)=>b.el.classList.toggle('front',i===front));
-window.initSV=()=>{
-  G=google.maps;sv=new G.StreetViewService();
-  SRCOPT=G.StreetViewSource&&G.StreetViewSource.GOOGLE?{sources:[G.StreetViewSource.GOOGLE]}:{source:G.StreetViewSource.OUTDOOR};
-  bufs=[...document.querySelectorAll('.svb')].map(el=>({el,p:makePano(el),frame:null,at:0}));
-  front=0;pano=bufs[0].p;showFront();
-  bufs.forEach(b=>b.p.addListener('position_changed',()=>{if(b.p!==pano||S.hyper)return;const p=b.p.getPosition();if(!p)return;const t=toXY(p.lat(),p.lng());if(Math.hypot(t.x-S.car.x,t.y-S.car.y)>1.5)S.car={...t};S.tgt=t}));
-  if(EDIT)buildEditor();
-};
-window.gm_authFailure=()=>note('Google turned down the Maps key. It may still be switching on (this can take a few minutes), or billing or the Maps JavaScript API isn’t enabled yet.');
-
-const ang=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
-const headingTo=(a,b)=>{const A=toXY(a.lat,a.lng),B=toXY(b.lat,b.lng);return(Math.atan2(B.x-A.x,A.y-B.y)*180/Math.PI+360)%360};
-function stepDir(back){
-  if(!pano||S.hyper)return false;const links=(pano.getLinks()||[]).filter(Boolean);if(!links.length)return false;
-  const h=pano.getPov().heading+(back?180:0);let best=links[0];links.forEach(l=>{if(ang(l.heading,h)<ang(best.heading,h))best=l});
-  if(ang(best.heading,h)>100)return false;
-  pano.setPano(best.pano);if(!back)S.headTarget=best.heading;return true;
-}
-function headTick(dt){
-  if(!pano||S.headTarget==null||S.hyper)return;const p=pano.getPov(),d=((S.headTarget-p.heading)%360+540)%360-180;
-  if(Math.abs(d)<.5){S.headTarget=null;return}
-  pano.setPov({heading:p.heading+d*Math.min(1,dt*3.5),pitch:p.pitch});
-}
-function keysTick(dt,now){
-  if(!pano||S.hyper)return;const k=S.keys;
-  if((k.ArrowUp||k.w)&&now>S.keyNext){S.cruiseNext=now+5000;stepDir(false);S.keyNext=now+450}
-  if((k.ArrowDown||k.s)&&now>S.keyNext){S.cruiseNext=now+5000;stepDir(true);S.keyNext=now+450}
-  const turn=(k.ArrowRight||k.d?1:0)-(k.ArrowLeft||k.a?1:0);
-  if(turn){S.headTarget=null;S.cruiseNext=now+5000;const p=pano.getPov();pano.setPov({heading:p.heading+turn*75*dt,pitch:p.pitch})}
-}
-function cruiseTick(now){
-  if(EDIT||!S.on||!pano||S.hyper||now<S.cruiseNext)return;S.cruiseNext=nextBeat(now+beatLen(S.best)*3.5,S.best);
-  if(!stepDir(false)){const links=(pano.getLinks()||[]).filter(Boolean);
-    if(links.length){const h=pano.getPov().heading;let b=links[0];links.forEach(l=>{if(ang(l.heading,h)<ang(b.heading,h))b=l});S.headTarget=b.heading}}
-}
-const stopCruise=()=>{};
-function paintCruise(){}
-
-/* hyperlapse: sample the line to the arrival spot, snap each point to Google's own street imagery,
-   preload upcoming frames in the hidden panoramas, then fade each one in with a push forward */
-const meta=pt=>new Promise(r=>{try{sv.getPanorama({location:pt,radius:80,preference:G.StreetViewPreference.NEAREST,...SRCOPT},(d,st)=>r(st==='OK'&&d&&d.location?{pano:d.location.pano,lat:d.location.latLng.lat(),lng:d.location.latLng.lng()}:null))}catch(e){r(null)}});
-function goTo(label,dest,station){
-  if(!pano||!sv)return;
-  const p=pano.getPosition(),a={lat:p.lat(),lng:p.lng()},A=toXY(a.lat,a.lng),B=toXY(dest.lat,dest.lng);
-  const D=Math.hypot(B.x-A.x,B.y-A.y),n=Math.max(2,Math.ceil(D/Math.max(.04,D/45)));
-  const pts=Array.from({length:n+1},(_,i)=>({lat:a.lat+(dest.lat-a.lat)*i/n,lng:a.lng+(dest.lng-a.lng)*i/n}));
-  bufs.forEach((b,i)=>{if(i!==front)b.frame=null});
-  const H={dest,station,pts,res:new Array(pts.length),scan:1,frames:[],assigned:-1,shown:-1,next:0,path:[A]};S.hyper=H;hud(label);
-  let k=1;const worker=async()=>{while(k<pts.length&&S.hyper===H){const j=k++;H.res[j]=await meta(pts[j])}};
-  [1,2,3,4,5,6].forEach(worker);
-}
-function hyperTick(now){
-  const H=S.hyper;if(!H)return;
-  while(H.scan<H.pts.length){const r=H.res[H.scan];if(r===undefined)break;H.scan++;if(r&&(!H.frames.length||H.frames.at(-1).pano!==r.pano)&&(H.frames.length||r.pano!==pano.getPano()))H.frames.push(r)}
-  const resolved=H.scan>=H.pts.length;
-  /* load upcoming frames into the hidden panoramas */
-  bufs.forEach((b,i)=>{
-    if(i===front||(b.frame!=null&&b.frame>H.shown))return;
-    const k=H.assigned+1;if(k>=H.frames.length)return;
-    const nx=H.frames[k+1]||(resolved?H.dest:null);if(!nx&&!resolved)return;
-    const fr=H.frames[k];b.p.setPano(fr.pano);b.p.setPov({heading:nx?headingTo(fr,nx):(H.dest.heading||0),pitch:0});b.frame=k;b.at=now;H.assigned=k;
-  });
-  if(now<H.next)return;
-  const b=bufs.find((x,i)=>i!==front&&x.frame===H.shown+1);
-  if(!(b&&now-b.at>=LOAD_MS)&&!(resolved&&H.shown>=H.frames.length-1)){H.next=nextBeat(now+20,H.station);return}
-  if(b&&now-b.at>=LOAD_MS){
-    const old=bufs[front];old.frame=null;old.el.classList.remove('zoom');
-    front=bufs.indexOf(b);pano=b.p;showFront();b.el.style.animationDuration=beatLen(H.station)+'ms';b.el.classList.remove('zoom');void b.el.offsetWidth;b.el.classList.add('zoom');
-    const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');
-    H.shown++;H.next=nextBeat(now+20,H.station);const fr=H.frames[H.shown];S.tgt=toXY(fr.lat,fr.lng);H.path.push(S.tgt);return;
-  }
-  if(resolved&&H.shown>=H.frames.length-1){
-    S.hyper=null;bufs.forEach(x=>{x.el.classList.remove('zoom');if(x!==bufs[front])x.frame=null});
-    if(H.dest.heading!=null)pano.setPov({heading:H.dest.heading,pitch:0});
-    const p=pano.getPosition();if(p)S.tgt=toXY(p.lat(),p.lng());
-    if(S.scan)S.scanUntil=now+25000;S.cruiseNext=now+2500;hud('LOCKED IN');setTimeout(()=>{if(!S.hyper)hud(null)},1600);
-  }
+S.car={x:snap(.84),y:snap(4.4)};S.dir={dx:1,dy:0};S.head=Math.PI/2;S.alt=0;
+const headOf=d=>Math.atan2(d.dx,-d.dy);
+function goTo(label,st){
+  const c=S.car,b={x:snap(st.x),y:snap(st.y+.36)};
+  const Dk=Math.hypot(b.x-c.x,b.y-c.y);
+  S.hyper={a:{x:c.x,y:c.y},b,t:0,T:Math.min(14,Math.max(5,3+Dk*2.2)),peak:Math.min(260,Math.max(80,60+Dk*40)),head:Math.atan2(b.x-c.x,-(b.y-c.y)),endDir:{dx:0,dy:-1},station:st};
+  hud(label);
 }
 function moveCar(dt){
   const c=S.car,px=c.x,py=c.y;
-  if(S.tgt){const dx=S.tgt.x-c.x,dy=S.tgt.y-c.y,d=Math.hypot(dx,dy),v=S.hyper?Math.max(d/.4,.05):Math.max(d/.9,.02),m=Math.min(d,v*dt);if(d>1e-5){c.x+=dx/d*m;c.y+=dy/d*m}}
+  if(S.hyper){
+    const H=S.hyper;H.t+=dt;const u=Math.min(1,H.t/H.T),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+    c.x=H.a.x+(H.b.x-H.a.x)*e;c.y=H.a.y+(H.b.y-H.a.y)*e;S.alt=Math.sin(Math.PI*u)*H.peak;S.head=u<.85?H.head:headOf(H.endDir);
+    if(u>=1){S.hyper=null;S.alt=0;S.dir=H.endDir;S.head=headOf(S.dir);if(S.scan)S.scanUntil=performance.now()+25000;hud('LOCKED IN');setTimeout(()=>{if(!S.hyper)hud(null)},1600)}
+  }else{
+    const v=(S.on?.011:.005)*dt,nx=c.x+S.dir.dx*v,ny=c.y+S.dir.dy*v;
+    const crossed=S.dir.dx?Math.floor(c.x/GRID)!==Math.floor(nx/GRID):Math.floor(c.y/GRID)!==Math.floor(ny/GRID);
+    c.x=nx;c.y=ny;
+    if(crossed){
+      const jx=snap(c.x),jy=snap(c.y),ahead={x:jx+S.dir.dx*GRID*2,y:jy+S.dir.dy*GRID*2};
+      const out=ahead.x<.3||ahead.x>WKM-.3||ahead.y<.3||ahead.y>HKM-.3;
+      if(out||Math.random()<.28){
+        const opts=[{dx:S.dir.dy,dy:-S.dir.dx},{dx:-S.dir.dy,dy:S.dir.dx}].filter(d=>{const a={x:jx+d.dx*GRID*2,y:jy+d.dy*GRID*2};return a.x>.3&&a.x<WKM-.3&&a.y>.3&&a.y<HKM-.3});
+        const d=opts.length?opts[Math.random()*opts.length|0]:{dx:-S.dir.dx,dy:-S.dir.dy};
+        c.x=jx;c.y=jy;S.dir=d;
+      }
+    }
+    if(S.dir.dx)c.y=snap(c.y);else c.x=snap(c.x);
+    S.head=headOf(S.dir);
+  }
   S.speed=Math.hypot(c.x-px,c.y-py)/Math.max(dt,1e-3);
 }
-
-/* ---------- edit mode (#edit): walk with the arrow keys or the road arrows, then pin spots ---------- */
-function buildEditor(){
-  const box=document.createElement('div');box.className='editor';
-  box.innerHTML=`<b>Edit mode</b><p>Walk with the arrow keys or the arrows on the road. Tune to a station, then pin its arrival spot. The direction you're facing is saved too.</p>
-  <div class="erow"><button id="eArr">Set arrival here</button><button id="eStart">Set start here</button></div>
-  <textarea id="eOut" readonly rows="4"></textarea><div class="erow"><button id="eCopy">Copy for Claude</button><button id="eReset">Reset</button></div><small id="eMsg"></small>`;
-  $('view').appendChild(box);
-  const here=()=>{const p=pano.getPosition();return{lat:+p.lat().toFixed(6),lng:+p.lng().toFixed(6),heading:Math.round((pano.getPov().heading%360+360)%360)}};
-  const out=()=>{$('eOut').value=JSON.stringify(PL)};out();
-  const msg=t=>{$('eMsg').textContent=t};
-  $('eArr').onclick=()=>{const s=stationAt(S.freq);if(!s){msg('Tune to a station first (power on, then a preset or seek).');return}PL.arrive[s.id]=here();savePL();out();msg('Arrival for '+s.freq.toFixed(1)+' set.')};
-  $('eStart').onclick=()=>{PL.start=here();savePL();out();msg('Start point set.')};
-  $('eCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('eOut').value);msg('Copied. Paste it to Claude.')}catch(e){$('eOut').select();msg('Select the text above and copy it.')}};
-  $('eReset').onclick=()=>{PL=JSON.parse(JSON.stringify(PLACES_DEFAULT));try{localStorage.removeItem('lockedin.places')}catch(e){}out();msg('Back to defaults.')};
-}
+const keysTick=()=>{},cruiseTick=()=>{},hyperTick=()=>{},headTick=()=>{},stopCruise=()=>{};
+function paintCruise(){}
+const pano=null;
+window.LI={S,STATIONS,beatEnv:s=>{if(!S.on)return 0;const bl=60/bpmOf(s),off=s.buf?offsetFor(s.buf):Date.now()/1000;return Math.exp(-((off%bl)/bl)*5)}};
 
 /* ---------- mini map ---------- */
 const mc=$('mini'),mx=mc.getContext('2d');let MW=0,MH=0,sc=1,ox=0,oy=0;
@@ -511,25 +437,24 @@ function drawMini(t){
     mx.setLineDash([2,4]);mx.strokeStyle='rgba(124,196,255,.25)';mx.beginPath();mx.arc(a,b,s.r1*sc,0,7);mx.stroke();mx.setLineDash([]);
     if(s.r0){mx.fillStyle='rgba(124,196,255,.07)';mx.beginPath();mx.arc(a,b,s.r0*sc,0,7);mx.fill()}
     mx.fillStyle=`rgba(255,80,60,${S.on?.55+.4*Math.sin(t*3+s.freq):.5})`;mx.beginPath();mx.moveTo(a,b-5);mx.lineTo(a-3,b+3);mx.lineTo(a+3,b+3);mx.fill()});
-  if(S.hyper){mx.strokeStyle='rgba(255,226,184,.5)';mx.lineWidth=1.5;mx.beginPath();S.hyper.path.forEach((p,i)=>{const[a,b]=P(p.x,p.y);i?mx.lineTo(a,b):mx.moveTo(a,b)});mx.stroke();
-    const e=S.hyper.pts.at(-1),E=toXY(e.lat,e.lng),[ea,eb]=P(E.x,E.y);mx.strokeStyle='rgba(255,226,184,.8)';mx.beginPath();mx.arc(ea,eb,4,0,7);mx.stroke();mx.lineWidth=1}
+  if(S.hyper){const H=S.hyper,[a1,b1]=P(H.a.x,H.a.y),[a2,b2]=P(H.b.x,H.b.y);mx.strokeStyle='rgba(255,226,184,.5)';mx.setLineDash([3,3]);mx.beginPath();mx.moveTo(a1,b1);mx.lineTo(a2,b2);mx.stroke();mx.setLineDash([])}
   const[a,b]=P(S.car.x,S.car.y);mx.fillStyle='rgba(255,226,184,.25)';mx.beginPath();mx.arc(a,b,8,0,7);mx.fill();mx.fillStyle='#ffe2b8';mx.beginPath();mx.arc(a,b,3.2,0,7);mx.fill();
-  if(pano){const h=pano.getPov().heading*Math.PI/180;mx.strokeStyle='#ffe2b8';mx.beginPath();mx.moveTo(a,b);mx.lineTo(a+Math.sin(h)*11,b-Math.cos(h)*11);mx.stroke()}
+  {const h=S.head||0;mx.strokeStyle='#ffe2b8';mx.beginPath();mx.moveTo(a,b);mx.lineTo(a+Math.sin(h)*11,b-Math.cos(h)*11);mx.stroke()}
 }
 
 /* ---------- picture follows the signal ---------- */
-const snow=$('snow'),sx=snow.getContext('2d');snow.width=160;snow.height=90;const simg=sx.createImageData(160,90);
+const snow=$('snow'),sx=snow.getContext('2d');snow.width=480;snow.height=270;const simg=sx.createImageData(480,270);
 let vq=1,jit=0,jx=0,jy=0,lastF='';
 function visualTick(now,dt){
   const q=S.on?(S.best?Math.min(1,S.best.s*S.best.t*1.15):0):1;
   vq+=(q-vq)*Math.min(1,dt*(q>vq?2.2:5));const w=1-vq;
-  snow.style.opacity=(w*.5).toFixed(3);$('roll').style.opacity=(Math.max(0,w-.15)*.9).toFixed(3);
+  snow.style.opacity=(w*.26).toFixed(3);$('roll').style.opacity=(Math.max(0,w-.25)*.6).toFixed(3);
   if(w>.02){const d=simg.data;for(let i=0;i<d.length;i+=4){const v=Math.random()*255|0;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}sx.putImageData(simg,0,0)}
   const drop=S.vdrop&&now<S.vdrop;
   if(now>jit){jit=now+60+Math.random()*90;jx=(Math.random()-.5)*w*w*14;jy=Math.random()<w*.08?(Math.random()-.5)*w*40:0}
-  const f=`blur(${(w*2.4).toFixed(2)}px) saturate(${(.2+.8*vq).toFixed(2)}) contrast(${(1+w*.35).toFixed(2)}) brightness(${drop?.22:(1-w*.18).toFixed(2)})`;
-  if(f!==lastF){$('sv').style.filter=f;lastF=f}
-  $('sv').style.transform=w>.05||drop?`translate(${jx.toFixed(1)}px,${jy.toFixed(1)}px) skewX(${(jx*.15).toFixed(2)}deg)`:'';
+  const f=`blur(${(w*1.6).toFixed(2)}px) saturate(${(.2+.8*vq).toFixed(2)}) contrast(${(1+w*.35).toFixed(2)}) brightness(${drop?.22:(1-w*.18).toFixed(2)})`;
+  if(f!==lastF){$('city').style.filter=f;lastF=f}
+  $('city').style.transform=w>.05||drop?`translate(${jx.toFixed(1)}px,${jy.toFixed(1)}px) skewX(${(jx*.15).toFixed(2)}deg)`:'';
 }
 
 /* ---------- loop ---------- */
@@ -601,11 +526,9 @@ document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()
 /* ---------- start ---------- */
 new ResizeObserver(sizeMini).observe(mc);
 renderPresets();setVol(S.vol);sizeMini();paintPower();paintLCD(performance.now());requestAnimationFrame(frame);
-const gs=document.createElement('script');gs.async=true;
-gs.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(MAPS_KEY)+'&v=weekly&callback=initSV';
-gs.onerror=()=>note('Couldn’t reach Google Maps. Check your connection and reload.');
-document.head.appendChild(gs);
+
 }
 </script>
+<script type="module" src="city.js"></script>
 </body>
 </html>
