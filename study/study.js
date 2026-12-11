@@ -41,10 +41,10 @@ const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 3000);
    ===================================================================== */
 const MK = { dot: 0, cross: 1, dash: 2, cell: 3, x: 4 };
 const home = [], colr = [], attr = [], winId = [], mark = [], extra = [], towerIx = [];
-let curWin = 0, curTower = 0;
+let curWin = 0, curTower = 0, THR_SHIFT = 0;
 function pt(x, y, z, c, kind, bright, ord, m = MK.dot, dir = [0, 0, 0], size = 0.2, cell = rnd()) {
   home.push(x, y, z); colr.push(c.r, c.g, c.b);
-  attr.push(ord[0] + rnd() * (ord[1] - ord[0]), rnd() * 6.283, kind, bright);
+  attr.push(Math.min(0.98, ord[0] + rnd() * (ord[1] - ord[0]) + THR_SHIFT), rnd() * 6.283, kind, bright);
   winId.push(kind === 0 ? curWin : rnd()); mark.push(m, dir[0], dir[1], dir[2]); extra.push(cell, size); towerIx.push(curTower);
 }
 // formation order: the beacon and the lit flats first, then the stair, the grid; the concrete last.
@@ -432,8 +432,146 @@ TYPES.frame = P => {
   return { beacon: [tx, tH + 3, -2], mid: 4, TH, W };
 };
 
+
+/* ---------------- estates: a hero tower with the aerial, siblings that form a beat later ---------------- */
+// a point tower anywhere: panel grid, a recessed balcony stack on one corner, a plant room on the roof
+function pointTower(cx, cz, W, D, N, P, o = {}) {
+  const B = 3.2, TH = B + N * FH, faces = box(cx, cz, W, D);
+  faces.forEach(F => {
+    const front = F.name === 'front', right = F.name === 'right', back = F.name === 'back';
+    const bays = Math.round(F.len / 3.3), bw = F.len / bays;
+    for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH;
+      for (let c = 0; c < bays; c++) {
+        const uc = -F.len / 2 + (c + 0.5) * bw;
+        if ((front && c === bays - 1) || (right && c === 0) || (o.stacks && ((back && c === bays - 1) || (F.name === 'left' && c === 0)))) {
+          windowAt(F, uc, y0 + 0.15, bw - 0.6, 2.1, 1.6, 0.4 * P.lit);
+          rail(F, uc - bw / 2 + 0.1, uc + bw / 2 - 0.1, y0, 0.05);
+          fragH(F, uc - bw / 2, uc + bw / 2, y0, 0.05, 2, 0.1, ORDER.rail, 0.7, 0.85);
+        } else if (back && c === Math.floor(bays / 2)) windowAt(F, uc, y0 + FH / 2 + 0.3, 0.7, 0.9, 0.2, 0.55, { col: C('sodium'), b0: 0.2, b1: 0.25 });
+        else windowAt(F, uc, y0 + 0.85, front || back ? 2.4 : 1.5, 1.35, 0.25, 0.3 * P.lit);
+      }
+    }
+    frameGrid(F, B, TH, FH, bays, { sk: 0.45, fk: 0.35, nodes: 0.35 });
+    wash(F, -F.len / 2, F.len / 2, B, TH, 0, washUp(0.5, 14), bandSkip(B, FH));
+    if (front) windowAt(F, -W / 5, 0.4, 3, 2.2, 0.8, 1, { col: C('amber'), b0: 0.3, b1: 0.1 });
+  });
+  roofline(faces, TH + 0.8); plant(cx, cz - 2, 7, 6, TH, 4);
+  return { TH, roof: [cx, TH + 4, cz - 2] };
+}
+// brick: coursing as rows of tiny dashes, thinning with height, broken around the windows
+function brick(F, u0, u1, y0, y1, k = 0.45, skip) {
+  for (let j = 0, y = y0 + 0.2; y < y1; y += 0.5, j++) for (let i = 0, u = u0 + 0.2 + (j % 2) * 0.32; u < u1 - 0.2; u += 0.64, i++)
+    if ((!skip || !skip(u, y)) && bay(i, j) < k * Math.exp(-(y) / 34) + 0.06) pt(...at(F, u, y, 0), dim, 4, 0.065, ORDER.mass, MK.dash, F.u, 0.42);
+}
+function hero(fn) { THR_SHIFT = 0; return fn(); }
+function sibling(fn) { THR_SHIFT = 0.07; const r = fn(); THR_SHIFT = 0; return r; }
+
+/* Ice FM: three tall point blocks standing apart in a row. The same building three times is what makes an estate */
+TYPES.trio = P => {
+  sibling(() => pointTower(-42, 6, 18, 18, 24, P, { stacks: true }));
+  sibling(() => pointTower(42, -4, 18, 18, 24, P, { stacks: true }));
+  const h = hero(() => pointTower(0, 0, 18, 18, 26, P, { stacks: true }));
+  mast(0, -2, h.TH + 4, 6);
+  return { beacon: [0, h.TH + 10.4, -2], mid: 0, TH: h.TH, W: 104 };
+};
+
+/* Mission FM: a brick tower with white balconies stacked on its corners, a shorter sister behind, a long low block at their feet */
+function balconyTower(cx, cz, W, D, N, P) {
+  const B = 3.2, TH = B + N * FH, faces = box(cx, cz, W, D);
+  faces.forEach(F => {
+    const bays = Math.round(F.len / 3.2), bw = F.len / bays, front = F.name === 'front';
+    const winSkip = (u, y) => { const r = (y - B) % FH; return y > B && r > 0.7 && r < 2.3 && Math.abs(((u + F.len / 2) % bw) - bw / 2) < 1.2; };
+    for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH;
+      for (let c = 1; c < bays - 1; c++) {
+        const uc = -F.len / 2 + (c + 0.5) * bw;
+        if (front && c === Math.floor(bays / 2)) windowAt(F, uc, y0 + 0.5, 0.9, 1.8, 0.15, 0.6, { col: C('amber'), b0: 0.18, b1: 0.2 });   // the pale stair strip up the middle
+        else windowAt(F, uc, y0 + 0.9, 1.6, 1.3, 0.25, 0.3 * P.lit);
+      }
+      // white balcony slabs, L-shaped round each corner, every floor: the pale stripes that make this building
+      for (const end of [-1, 1]) {
+        const u0 = end < 0 ? -F.len / 2 - 1.3 : F.len / 2 - 3.2, u1 = end < 0 ? -F.len / 2 + 3.2 : F.len / 2 + 1.3;
+        for (const yy of [y0, y0 + 1.0]) fragH(F, u0, u1, yy, 1.3, 11, yy === y0 ? 0.16 : 0.12, ORDER.rail, 0.7, 0.95);
+        windowAt(F, end * (F.len / 2 - 1.6), y0 + 0.15, 2.4, 2.0, 0.3, 0.38 * P.lit);
+      }
+    }
+    brick(F, -F.len / 2, F.len / 2, B, TH, 0.5, winSkip);
+    frameGrid(F, B, TH, FH, bays, { sb: 0.05, sk: 0.3, fb: 0.04, fk: 0.2 });
+  });
+  roofline(faces, TH + 1.2); plant(cx, cz, 6, 5, TH, 3.5);
+  return { TH, roof: [cx, TH + 3.5, cz] };
+}
+TYPES.brickpair = P => {
+  sibling(() => balconyTower(-24, -26, 15, 15, 14, P));
+  const h = hero(() => balconyTower(6, 0, 16, 16, 22, P));
+  sibling(() => {   // the low block in front: three storeys, a long row of windows, a broken roofline
+    const F = { c: [-14, 0, 24], u: [1, 0, 0], n: [0, 0, 1] };
+    for (let f = 0; f < 3; f++) for (let c = 0; c < 12; c++) windowAt(F, -26 + c * 4.4 + 2.2, 1.0 + f * 2.8, 2.2, 1.3, 0.2, 0.3 * P.lit);
+    fragH(F, -27, 27, 9.0, 0, 5, 0.12, ORDER.roof, 0.9, 0.9);
+    brick(F, -27, 27, 0, 9, 0.35, (u, y) => (y % 2.8) > 0.9 && (y % 2.8) < 2.4);
+    for (const u of [-27, 27]) fragV(F, u, 0, 9, 0.2, 5, 0.15, ORDER.edge, 0.9, 0.95);
+  });
+  mast(6, 0, h.TH + 3.5, 6);
+  return { beacon: [6, h.TH + 9.9, 0], mid: -4, TH: h.TH, W: 60 };
+};
+
+/* Flex FM: four brick towers at different heights, packed close, each with its top stepping in */
+function steppedTower(cx, cz, W, N, P) {
+  const B = 3.2, steps = 3, TH = B + N * FH;
+  for (let s = 0; s <= steps; s++) {
+    const w = W - s * 3.2, f0 = s === 0 ? 0 : N - steps + s - 1, f1 = s === 0 ? N - steps : N - steps + s, y0 = B + f0 * FH, y1 = B + f1 * FH;
+    if (w < 6) break;
+    const faces = box(cx, cz, w, w);
+    faces.forEach(F => {
+      const bays = Math.max(2, Math.round(F.len / 3.4)), bw = F.len / bays;
+      for (let f = f0; f < f1; f++) for (let c = 0; c < bays; c++) {
+        const uc = -F.len / 2 + (c + 0.5) * bw, yb = B + f * FH;
+        windowAt(F, uc, yb + 0.6, 1.1, 1.7, 0.25, 0.32 * P.lit);   // tall pairs of narrow windows
+      }
+      brick(F, -F.len / 2, F.len / 2, y0, y1, 0.45, (u, y) => { const r = (y - B) % FH; return y > B && r > 0.5 && r < 2.4 && Math.abs(((u + F.len / 2) % bw) - bw / 2) < 0.8; });
+      frameGrid(F, y0, y1, FH, bays, { sb: 0.05, sk: 0.35, fb: 0.04, fk: 0.25, corner0: s ? y0 : 0 });
+    });
+    roofline(faces, y1 + 0.6);
+  }
+  return { TH };
+}
+TYPES.stepcluster = P => {
+  sibling(() => steppedTower(-20, 4, 16, 18, P));
+  sibling(() => steppedTower(18, 6, 15, 16, P));
+  sibling(() => steppedTower(-2, -22, 15, 19, P));
+  const h = hero(() => steppedTower(0, 0, 16, 23, P));
+  mast(0, 0, h.TH, 7);
+  return { beacon: [0, h.TH + 7.4, 0], mid: 0, TH: h.TH, W: 56 };
+};
+
+/* Upfront FM: a lone tower whose corner balconies cantilever out, longer and shorter on alternate floors,
+   so the outline steps in and out all the way up */
+TYPES.cornerbalc = P => {
+  const W = 18, D = 16, N = 20, B = 3.2, TH = B + N * FH, faces = box(0, 0, W, D);
+  faces.forEach(F => {
+    const bays = Math.round(F.len / 3.2), bw = F.len / bays;
+    for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH, out = f % 2 ? 1.2 : 2.2;
+      for (let c = 1; c < bays - 1; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 0.85, 2.3, 1.35, 0.25, 0.32 * P.lit);
+      for (const end of [-1, 1]) {
+        const uc = end * (F.len / 2 - bw / 2);
+        windowAt(F, uc, y0 + 0.15, bw - 0.6, 2.1, 0.5, 0.38 * P.lit);
+        const u0 = end < 0 ? -F.len / 2 - out : F.len / 2 - bw, u1 = end < 0 ? -F.len / 2 + bw : F.len / 2 + out;
+        fragH(F, u0, u1, y0, out, 11, 0.13, ORDER.rail, 0.7, 0.95);
+        glassFront(F, u0 + 0.1, u1 - 0.1, y0, out);
+      }
+    }
+    frameGrid(F, B, TH, FH, bays, { sk: 0.35, fk: 0.3, nodes: 0.25 });
+    wash(F, -F.len / 2, F.len / 2, B, TH, 0, (u, y) => 0.25 + 0.25 * rnd() * Math.exp(-y / 30), bandSkip(B, FH));   // pebble concrete
+  });
+  roofline(faces, TH + 0.8); plant(0, 0, 7, 6, TH, 3.5); mast(0, 0, TH + 3.5, 5);
+  return { beacon: [0, TH + 8.9, 0], mid: 0, TH, W: 26 };
+};
+
 function buildSite(P) {
 const first = home.length / 3;
+seed = P.seed || seed;             // each estate has its own seed, so adding a station never reshuffles the others
 SITE_TV = P.tv || 0;
 const R0 = TYPES[P.type](P), TH = R0.TH;
 SITE_TV = 0;
@@ -464,21 +602,25 @@ return { beacon: place(R0.beacon), mid: place([R0.mid, 0, 0]), TH, size: Math.ma
    THE STATIONS: estates strung along the dial. Moving through the city is moving through the band.
    Stand-in towers for now; each will get its own architecture.
    ===================================================================== */
-const STATIONS = [   // the stations, in dial order; positions along the walk are set after sorting
-  { f: 101.8, name: 'Freek FM', tape: 'tapes/freek.mp3', credit: 'DJ Karl Tuff Enuff Brown · Old school house & garage · 1997', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
-  { f: 92.3, name: 'Déjà Vu FM', tape: 'tapes/deja.mp3', credit: 'DJs Poisonous V & Mickey Style Lewis · MC Darkie · July 1998', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
-  { f: 94.5, name: 'Kool FM', tape: 'tapes/kool.mp3', credit: 'DJ Trend · Skibadee, Shabba D, Shockin B · December 1997', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
+const STATIONS = [   // the stations; dial order is walk order, sorted below
+  { f: 89.4, name: 'London Underground', tapes: [['tapes/lu.mp3', 'DJ Ramsey (Desire) · Garage classics · 3 March 1996']], site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
+  { f: 92.3, name: 'Déjà Vu FM', tapes: [['tapes/deja.mp3', 'DJs Poisonous V & Mickey Style Lewis · MC Darkie · July 1998']], site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
+  { f: 92.5, name: 'Weekend Rush', tapes: [['tapes/rush.mp3', 'DJ Red Ant · Hardcore anthems · 1992']], site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
+  { f: 94.5, name: 'Kool FM', tapes: [['tapes/kool.mp3', 'DJ Trend · Skibadee, Shabba D, Shockin B · December 1997']], site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
       lamps: [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [42, -22], [57, 30]], low: [[-75, -34, 72, 4, true, 0.3], [48, -64, 66, 5, false, 0.28]] } },
-  { f: 89.4, name: 'London Underground', tape: 'tapes/lu.mp3', credit: 'DJ Ramsey (Desire) · Garage classics · 3 March 1996', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
-  { f: 92.5, name: 'Weekend Rush', tape: 'tapes/rush.mp3', credit: 'DJ Red Ant · Hardcore anthems · 1992', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
-  { f: 100.3, name: 'Rinse FM', tape: 'tapes/rinse.mp3', credit: 'Tubby · Newham Generals, Dizzee Rascal, Esco · January 2006', site: { type: 'system', lit: 1.9, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
-  { f: 103.0, name: 'Delight FM', tape: 'tapes/delight.mp3', credit: 'So Solid Crew · DJ Swiss, MC Romeo, MC Harvey · 1999', site: { type: 'frame', lit: 1, tv: 0.18, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
+  { f: 100.3, name: 'Rinse FM', tapes: [['tapes/rinse.mp3', 'Tubby · Newham Generals, Dizzee Rascal, Esco · January 2006'], ['tapes/rinse2.mp3', 'DJ Slimzee · MC Plague & MC Major Ace (Pay As You Go) · 1999'], ['tapes/rinse3.mp3', 'Slimzee · Wiley, Major Ace, Plague, Maxwell D (Pay As You Go) · 2000']], site: { type: 'system', lit: 1.9, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
+  { f: 101.8, name: 'Freek FM', tapes: [['tapes/freek.mp3', 'DJ Karl Tuff Enuff Brown · Old school house & garage · 1997']], site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
+  { f: 103.0, name: 'Delight FM', tapes: [['tapes/delight.mp3', 'So Solid Crew · DJ Swiss, MC Romeo, MC Harvey · 1999']], site: { type: 'frame', lit: 1, tv: 0.18, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
+  { f: 88.4, name: 'Ice FM', tapes: [['tapes/ice.mp3', 'Roll Deep · Flowdan, Breeze, Stryder · Karnage b2b Bionics · 2003']], site: { type: 'trio', lit: 1, rot: 0.15 } },
+  { f: 90.6, name: 'Mission FM', tapes: [['tapes/mission.mp3', 'Heartless Crew & SLT Mob · Old school garage · 4 May 1998']], site: { type: 'brickpair', lit: 1.05, rot: -0.25 } },
+  { f: 99.3, name: 'Upfront FM', tapes: [['tapes/upfront.mp3', 'DJ Hatcha · UK garage classics · 1999']], site: { type: 'cornerbalc', lit: 1, rot: 0.35 } },
+  { f: 103.6, name: 'Flex FM', tapes: [['tapes/flex.mp3', 'DJ Deekline & MC Hyperactive with MC Sparks · 2000']], site: { type: 'stepcluster', lit: 1, rot: -0.1, tv: 0.08 } },
 ];
 const NS = STATIONS.length;
 // dial order is walk order: sort by frequency, then lay the estates out along a wandering line
 STATIONS.sort((a, b) => a.f - b.f);
-const WALK = [[0, 0], [420, -110], [840, 30], [1260, -60], [1680, 90], [2100, -30], [2520, 60]];
-STATIONS.forEach((S, i) => { [S.site.x, S.site.z] = WALK[i]; });
+const WANDER = [0, -110, 30, -60, 90, -30, 60, -90, 20, -50, 70, -20];
+STATIONS.forEach((S, i) => { S.site.x = i * 420; S.site.z = WANDER[i % WANDER.length]; S.site.seed = 1 + Math.round(S.f * 10) * 7919 % 2147483646; });
 STATIONS.forEach((S, i) => { curTower = i; Object.assign(S, buildSite(S.site)); });
 curTower = NS;                                                         // everything after this answers to the strongest station
 
@@ -554,7 +696,7 @@ for (let k = 0; k < 2000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500;
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
-  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(8).fill(0) }, uCtr: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(8).fill(1) }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
+  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(16).fill(0) }, uCtr: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(16).fill(1) }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
   uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
@@ -569,7 +711,7 @@ STATIONS.forEach((S, i) => U.uCtr.value[i].copy(S.mid));
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[8]; uniform float uNear[8]; uniform vec3 uCtr[8]; uniform vec3 uCam, uFocus;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
     attribute float aTower; attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
     varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -600,7 +742,7 @@ const pointsMat = new THREE.ShaderMaterial({
       if (isRoute) {
         p = homeP; e = 1.0;
         float df = length(homeP.xz - uFocus.xz);
-        b *= (1.0 - smoothstep(70.0, 240.0, df)) * (1.0 - 0.75*uSig[7]);   // up as you pass, away behind you, quiet when you're locked in
+        b *= (1.0 - smoothstep(70.0, 240.0, df)) * (1.0 - 0.75*uSig[${NS}]);   // up as you pass, away behind you, quiet when you're locked in
       } else if (isDust) {
         // three depths, three speeds: the near layer slides past, the far layer barely moves
         float spd = thr < 0.5 ? 2.0 : thr < 1.5 ? 1.0 : 0.25;
@@ -690,7 +832,7 @@ const estatePts = STATIONS.map(S => { const p = new THREE.Points(sliceGeo(S.firs
 /* ---------------- the beacon on the service tower: appears first, blinks slowly ---------------- */
 const beaconMat = new THREE.ShaderMaterial({
   uniforms: { uTime: U.uTime, uSig: U.uSig, uPR: U.uPR, uCol: { value: C('beacon') } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uTime, uPR; uniform float uSig[8]; attribute float aTower; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0);
+  vertexShader: `uniform float uTime, uPR; uniform float uSig[16]; attribute float aTower; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0);
     float on = smoothstep(0.06, 0.16, uSig[int(aTower + 0.5)]); float blink = step(0.62, fract(uTime*0.42)); vA = on * mix(0.12, 1.0, blink);
     gl_PointSize = 7.0*uPR; gl_Position = projectionMatrix*mv; }`,
   fragmentShader: `uniform vec3 uCol; uniform float uPR; varying float vA; void main(){ vec2 q = abs(gl_PointCoord - 0.5);
@@ -810,18 +952,23 @@ async function startAudio() {
 }
 // the tapes: one media element each, streamed only while you're near that station. They run on a broadcast clock:
 // where you join is set by the time of day, so tuning away and back means you missed what played in between.
-STATIONS.forEach(S => { if (!S.tape) return; const el = new Audio(); el.src = S.tape; el.loop = true; el.preload = 'none'; el.crossOrigin = 'anonymous'; S.el = el; });
-const onAir = (S, i) => { const d = S.el.duration || 900; return (Date.now() / 1000 + i * 311) % d; };
+STATIONS.forEach(S => { if (!S.tapes) return; const el = new Audio(); el.preload = 'none'; el.crossOrigin = 'anonymous'; el.loop = S.tapes.length === 1; el.src = S.tapes[0][0]; el.dataset.k = 0; S.el = el; S.gapUntil = 0; });
+// a station with several sets plays them in a running order on the clock: which set is on air, and how far in, depends on the time
+const SETLEN = 900;
+const slot = (S, i) => { const n = S.tapes.length, t = (Date.now() / 1000 + i * 311) % (n * SETLEN), k = Math.floor(t / SETLEN); return { k, t: t - k * SETLEN }; };
 function unlockTapes() { STATIONS.forEach(S => { if (S.el) { const p = S.el.play(); if (p) p.then(() => S.el.pause()).catch(() => {}); } }); }
 function tapes() {
   STATIONS.forEach((S, i) => {
     if (!S.el || !ac) return;
-    const near = Math.abs(nav.u - i) < 1.15;
-    if (near && S.el.paused && !S.el.dataset.busy) {
-      S.el.dataset.busy = 1;
-      const go = () => { try { S.el.currentTime = onAir(S, i); } catch (e) {} S.el.play().catch(() => {}).finally(() => { delete S.el.dataset.busy; }); };
-      if (S.el.readyState >= 1) go(); else { S.el.preload = 'auto'; S.el.addEventListener('loadedmetadata', go, { once: true }); S.el.load(); }
-    } else if (!near && !S.el.paused) S.el.pause();
+    const el = S.el, near = Math.abs(nav.u - i) < 1.15;
+    if (!near) { if (!el.paused) el.pause(); return; }
+    if (el.dataset.busy) return;
+    const k = slot(S, i).k, changing = +el.dataset.k !== k;
+    if (!el.paused && !changing) return;
+    el.dataset.busy = 1;
+    if (changing) { S.gapUntil = performance.now() + 1400; el.pause(); el.src = S.tapes[k][0]; el.dataset.k = k; }   // changeover: a moment of dead air
+    const go = () => { try { el.currentTime = slot(S, i).t; } catch (e) {} el.play().catch(() => {}).finally(() => { delete el.dataset.busy; }); };
+    if (!changing && el.readyState >= 1) go(); else { el.preload = 'auto'; el.addEventListener('loadedmetadata', go, { once: true }); el.load(); }
   });
 }
 const band = (lo, hi) => { const n = fft.length, f = ac.sampleRate / 2 / n; let s = 0, c = 0; for (let i = Math.floor(lo / f); i <= Math.min(n - 1, Math.ceil(hi / f)); i++) { s += fft[i]; c++; } return c ? s / c / 255 : 0; };
@@ -831,7 +978,8 @@ function listen(dt) {
   if (!ac || !analyser) return;
   const s = U.uSignal.value, now = ac.currentTime;
   tapes();
-  stG.forEach((g, i) => g && g.gain.setTargetAtTime(Math.pow(U.uSig.value[i], 1.4), now, 0.1));
+  const nowMs = performance.now();
+  stG.forEach((g, i) => g && g.gain.setTargetAtTime(Math.pow(U.uSig.value[i], 1.4) * (nowMs < (STATIONS[i].gapUntil || 0) ? 0 : 1), now, 0.1));
   staticG.gain.setTargetAtTime(0.02 + 0.32 * Math.pow(1 - s, 1.2), now, 0.1);
   analyser.getByteFrequencyData(fft);
   // smoothed envelopes: quick to rise, slow to fall, so the city listens rather than flashes
@@ -960,7 +1108,7 @@ function frame(now) {
   dialEl.style.opacity = (0.32 + 0.68 * amb).toFixed(3);
   nameEl.style.opacity = locked ? 1 : 0;
   creditEl.style.opacity = locked ? 1 : 0;
-  if (locked) { const S = STATIONS[Math.round(nav.view)]; nameEl.textContent = S.name; creditEl.textContent = S.credit || ''; }
+  if (locked) { const li = Math.round(nav.view), S = STATIONS[li]; nameEl.textContent = S.name; const c = S.tapes ? S.tapes[slot(S, li).k][1] : ''; if (creditEl.textContent !== c) creditEl.textContent = c; }
   composer.render();
   requestAnimationFrame(frame);
 }
