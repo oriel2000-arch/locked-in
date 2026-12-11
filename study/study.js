@@ -233,15 +233,15 @@ for (let k = 0; k < 18; k++) {
 const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.4;
 function dust(x, y, z, layer, b, m, size) { home.push(x, y, z); const c = rnd() < 0.88 ? C('sodium') : C('haze').multiplyScalar(2); colr.push(c.r, c.g, c.b); attr.push(layer, rnd() * 6.283, 9, b); winId.push(rnd()); mark.push(m, 0, 0, 0); extra.push(rnd(), size); }
 // near: a loose ring that the camera passes through, crosses and dots close enough to slide past
-for (let k = 0; k < 2600; k++) { const a = rnd() * 6.283, r = 100 + rnd() * 95; dust(Math.cos(a) * r, 1 + Math.pow(rnd(), 1.4) * 70, Math.sin(a) * r, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
+for (let k = 0; k < 1500; k++) { const a = rnd() * 6.283, r = 100 + rnd() * 95; dust(Math.cos(a) * r, 1 + Math.pow(rnd(), 1.4) * 70, Math.sin(a) * r, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
 // among the blocks: clouds and thin horizontal strata, with clear dark between them
 const clouds = Array.from({ length: 16 }, () => ({ x: (rnd() - .5) * 230, y: 6 + rnd() * 72, z: (rnd() - .5) * 230, sx: 10 + rnd() * 24, sy: 3 + rnd() * 9, sz: 10 + rnd() * 24 }));
-for (let k = 0; k < 42000; k++) {
+for (let k = 0; k < 9000; k++) {
   if (rnd() < 0.88) { const c = clouds[Math.floor(rnd() * clouds.length)]; dust(c.x + gauss() * c.sx, Math.max(0.3, c.y + gauss() * c.sy), c.z + gauss() * c.sz, 1, 0.03 + rnd() * rnd() * 0.22, MK.dot, 0.05); }
   else { const yy = [3, 17, 43][Math.floor(rnd() * 3)], a = rnd() * 6.283, r = Math.sqrt(rnd()) * 200; dust(Math.cos(a) * r, yy + gauss() * 1.4, Math.sin(a) * r, 1, 0.015 + rnd() * 0.05, MK.dot, 0.05); }
 }
 // far: a faint shell low on the horizon, almost still
-for (let k = 0; k < 12000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
+for (let k = 0; k < 3500; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
@@ -306,6 +306,8 @@ const pointsMat = new THREE.ShaderMaterial({
         vec3 swirl = normalize(h3(id + 9.0) - 0.5) * 12.0 * sin(e*3.14159);
         p = mix(noiseP, target, e) + swirl*(1.0 - e*e);
         b *= mix(0.08, 1.0, e);
+        // most of the block stays dark while it waits: a fifth drift as visible noise, the rest light up as they head home
+        b *= h(id*5.1) < 0.2 ? 1.0 : smoothstep(0.12, 0.5, e);
         // darkness: large slow patches that take whole sections of the building away; lit flats hold on longer
         float n = vn(homeP*0.055 + vec3(0.0, uTime*0.004, uTime*0.006))*0.72 + vn(homeP*0.17 + 11.0)*0.28;
         float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.62 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
