@@ -466,13 +466,13 @@ return { beacon: place(R0.beacon), mid: place([R0.mid, 0, 0]), TH, size: Math.ma
    ===================================================================== */
 const STATIONS = [   // the stations, in dial order; positions along the walk are set after sorting
   { f: 89.4, name: 'London Underground', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
-  { f: 92.3, name: 'Déjà Vu FM', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
-  { f: 94.5, name: 'Kool FM', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
+  { f: 92.3, name: 'Déjà Vu FM', tape: 'tapes/deja.mp3', credit: 'DJs Poisonous V & Mickey Style Lewis · MC Darkie · July 1998', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
+  { f: 94.5, name: 'Kool FM', tape: 'tapes/kool.mp3', credit: 'DJ Trend · Skibadee, Shabba D, Shockin B · December 1997', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
       lamps: [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [42, -22], [57, 30]], low: [[-75, -34, 72, 4, true, 0.3], [48, -64, 66, 5, false, 0.28]] } },
   { f: 96.6, name: 'Heat FM', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
-  { f: 92.5, name: 'Weekend Rush', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
-  { f: 100.3, name: 'Rinse FM', site: { type: 'system', lit: 1.9, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
-  { f: 103.0, name: 'Delight FM', site: { type: 'frame', lit: 1, tv: 0.18, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
+  { f: 92.5, name: 'Weekend Rush', tape: 'tapes/rush.mp3', credit: 'DJ Red Ant · Hardcore anthems · 1992', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
+  { f: 100.3, name: 'Rinse FM', tape: 'tapes/rinse.mp3', credit: 'Tubby · Newham Generals, Dizzee Rascal, Esco · January 2006', site: { type: 'system', lit: 1.9, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
+  { f: 103.0, name: 'Delight FM', tape: 'tapes/delight.mp3', credit: 'So Solid Crew · DJ Swiss, MC Romeo, MC Harvey · 1999', site: { type: 'frame', lit: 1, tv: 0.18, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
 ];
 const NS = STATIONS.length;
 // dial order is walk order: sort by frequency, then lay the estates out along a wandering line
@@ -751,10 +751,26 @@ async function startAudio() {
   const nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), d = nb.getChannelData(0); let last = 0; for (let i = 0; i < d.length; i++) { last = last * .6 + (Math.random() * 2 - 1) * .4; d[i] = last; }
   const ns = ac.createBufferSource(); ns.buffer = nb; ns.loop = true; ns.connect(lp); ns.start();
   musicG.gain.value = 1;
-  const bufs = await Promise.all(STATIONS.map((S, i) => renderLoop(ac.sampleRate, LOOPS[i % LOOPS.length])));
   // every station is always broadcasting; tuning only decides how much of each reaches you
-  bufs.forEach(buf => { const g = ac.createGain(); g.gain.value = 0; g.connect(musicG); stG.push(g);
-    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(g); src.start(0, (Date.now() / 1000) % buf.duration); });
+  STATIONS.forEach((S, i) => { const g = ac.createGain(); g.gain.value = 0; g.connect(musicG); stG[i] = g; if (S.el) ac.createMediaElementSource(S.el).connect(g); });
+  const bufs = await Promise.all(STATIONS.map((S, i) => S.el ? null : renderLoop(ac.sampleRate, LOOPS[i % LOOPS.length])));
+  bufs.forEach((buf, i) => { if (!buf) return; const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(stG[i]); src.start(0, (Date.now() / 1000) % buf.duration); });
+}
+// the tapes: one media element each, streamed only while you're near that station. They run on a broadcast clock:
+// where you join is set by the time of day, so tuning away and back means you missed what played in between.
+STATIONS.forEach(S => { if (!S.tape) return; const el = new Audio(); el.src = S.tape; el.loop = true; el.preload = 'none'; el.crossOrigin = 'anonymous'; S.el = el; });
+const onAir = (S, i) => { const d = S.el.duration || 900; return (Date.now() / 1000 + i * 311) % d; };
+function unlockTapes() { STATIONS.forEach(S => { if (S.el) { const p = S.el.play(); if (p) p.then(() => S.el.pause()).catch(() => {}); } }); }
+function tapes() {
+  STATIONS.forEach((S, i) => {
+    if (!S.el || !ac) return;
+    const near = Math.abs(nav.u - i) < 1.15;
+    if (near && S.el.paused && !S.el.dataset.busy) {
+      S.el.dataset.busy = 1;
+      const go = () => { try { S.el.currentTime = onAir(S, i); } catch (e) {} S.el.play().catch(() => {}).finally(() => { delete S.el.dataset.busy; }); };
+      if (S.el.readyState >= 1) go(); else { S.el.preload = 'auto'; S.el.addEventListener('loadedmetadata', go, { once: true }); S.el.load(); }
+    } else if (!near && !S.el.paused) S.el.pause();
+  });
 }
 const band = (lo, hi) => { const n = fft.length, f = ac.sampleRate / 2 / n; let s = 0, c = 0; for (let i = Math.floor(lo / f); i <= Math.min(n - 1, Math.ceil(hi / f)); i++) { s += fft[i]; c++; } return c ? s / c / 255 : 0; };
 const env = { bass: 0, mid: 0, high: 0 }, slow = { k: 0, s: 0 }, beat = { k: 0, s: 0 };
@@ -762,7 +778,8 @@ const eq = new Float32Array(16), eqPk = new Float32Array(16).fill(0.3), eqFl = n
 function listen(dt) {
   if (!ac || !analyser) return;
   const s = U.uSignal.value, now = ac.currentTime;
-  stG.forEach((g, i) => g.gain.setTargetAtTime(Math.pow(U.uSig.value[i], 1.4), now, 0.1));
+  tapes();
+  stG.forEach((g, i) => g && g.gain.setTargetAtTime(Math.pow(U.uSig.value[i], 1.4), now, 0.1));
   staticG.gain.setTargetAtTime(0.02 + 0.32 * Math.pow(1 - s, 1.2), now, 0.1);
   analyser.getByteFrequencyData(fft);
   // smoothed envelopes: quick to rise, slow to fall, so the city listens rather than flashes
@@ -888,18 +905,19 @@ function frame(now) {
   freqEl.textContent = f.toFixed(1);
   dialEl.style.opacity = (0.32 + 0.68 * amb).toFixed(3);
   nameEl.style.opacity = locked ? 1 : 0;
-  if (locked) nameEl.textContent = STATIONS[Math.round(nav.u)].name;
+  creditEl.style.opacity = locked ? 1 : 0;
+  if (locked) { const S = STATIONS[Math.round(nav.u)]; nameEl.textContent = S.name; creditEl.textContent = S.credit || ''; }
   composer.render();
   requestAnimationFrame(frame);
 }
 
 /* ---------------- interface and developer controls ---------------- */
-const dialEl = document.getElementById('dial'), freqEl = document.getElementById('freq'), nameEl = document.getElementById('name'), hintEl = document.getElementById('hint');
+const creditEl = document.getElementById('credit'), dialEl = document.getElementById('dial'), freqEl = document.getElementById('freq'), nameEl = document.getElementById('name'), hintEl = document.getElementById('hint');
 const touch = matchMedia('(pointer: coarse)').matches;
 hintEl.textContent = touch ? 'Swipe to tune' : '←  →  to tune';
 function wake() { if (!nav.touched) { nav.touched = true; setTimeout(() => hintEl.classList.add('gone'), 2500); } }
 const begin = document.getElementById('begin');
-begin.addEventListener('click', async () => { begin.classList.add('gone'); hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); try { await startAudio(); } catch (e) {} });
+begin.addEventListener('click', async () => { unlockTapes(); begin.classList.add('gone'); hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); try { await startAudio(); } catch (e) {} });
 
 const panel = document.getElementById('dev');
 const defs = [['density', 0.1, 1, 0.01], ['size', 0.3, 2.5, 0.01], ['neg', 0, 0.85, 0.01], ['dither', 0, 1, 0.01], ['cell', 1, 4, 0.1], ['eq', 0, 1, 0.01], ['react', 0, 2.5, 0.01], ['camera', 0, 3, 0.01]];
