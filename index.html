@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>LOCKED IN sound prototype</title>
-<meta name="claude:search" content="A sound prototype for an interactive pirate radio piece. You drive a dot around a schematic map of East London and use a late-90s style car stereo with seek, scan, auto-store and six preset buttons; stations fade in and out of static depending on distance and tuning. Silver faceplate, blue backlit segment display, big round volume knob.">
+<title>LOCKED IN prototype</title>
+<meta name="description" content="A sound prototype for an interactive pirate radio piece. You drive a dot around a schematic map of East London and use a late-90s style car stereo with seek, scan, auto-store and six preset buttons; stations fade in and out of static depending on distance and tuning. Silver faceplate, blue backlit segment display, big round volume knob.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap">
 <style>
 /* VOICE: nocturnal, tactile, exact: a real object from a late-90s car, not a costume
@@ -25,27 +25,42 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
 <div id="app" style="position:fixed;inset:0;display:flex;flex-direction:column">
 
 <style>
-#view{position:relative;flex:1;min-height:0;touch-action:none}
-#map{position:absolute;inset:0;width:100%;height:100%;display:block}
-.tag{position:absolute;left:16px;top:calc(12px + env(safe-area-inset-top));font-size:12px;color:var(--quiet);pointer-events:none;line-height:1.5;max-width:60%}
-.tag b{display:block;color:#a9a39a;font-weight:600;font-size:13px;letter-spacing:.04em}
-.hint{position:absolute;right:16px;top:calc(12px + env(safe-area-inset-top));font-size:12px;color:#55514c;text-align:right;pointer-events:none;line-height:1.5;max-width:38%}
-.chips{position:absolute;left:12px;bottom:12px;display:flex;gap:8px;flex-wrap:wrap}
-.chip{background:rgba(16,16,16,.88);border:1px solid #2c2b29;color:#9a948b;font-size:12px;padding:0 14px;height:36px;border-radius:999px}
-.chip.on{color:#9fd3ff;border-color:rgba(124,196,255,.45)}
-@media(max-width:600px){.hint{display:none}.tag{max-width:80%}}
+#view{position:relative;flex:1;min-height:0;background:#0a0a0a}
+#sv{position:absolute;inset:0}
+.fx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.55) 100%);-webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);-webkit-mask-image:radial-gradient(ellipse at 50% 50%,transparent 32%,#000 78%);mask-image:radial-gradient(ellipse at 50% 50%,transparent 32%,#000 78%)}
+#view.hyper .fx{opacity:1}
+.tag{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));font-size:12px;color:#e9e4dc;pointer-events:none;line-height:1.4;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+.tag b{display:block;font-size:14px;letter-spacing:.12em}
+.chips{position:absolute;left:12px;top:calc(56px + env(safe-area-inset-top));display:flex;gap:8px;flex-wrap:wrap;max-width:calc(100% - 190px)}
+.chip{background:rgba(10,10,10,.78);border:1px solid rgba(255,255,255,.14);color:#d9d4cc;font-size:12px;padding:0 14px;height:36px;border-radius:999px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.chip.on{color:#9fd3ff;border-color:rgba(124,196,255,.55)}
+#mini{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top));width:210px;height:140px;border-radius:8px;background:rgba(5,5,5,.82);border:1px solid rgba(255,255,255,.12)}
+#mini.off{display:none}
+.hud{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:600 13px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.3em;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.9);pointer-events:none;opacity:0;transition:opacity .3s}
+.hud.show{opacity:.92}
+.note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:340px;text-align:center;font-size:14px;color:#cfcac2;background:rgba(10,10,10,.9);border:1px solid #2a2a2a;border-radius:10px;padding:16px 18px;display:none}
+.note.show{display:block}
+.hint{position:absolute;right:12px;bottom:28px;font-size:11.5px;color:#f0ebe3;text-shadow:0 1px 3px rgba(0,0,0,.95);text-align:right;pointer-events:none;line-height:1.5}
+@media(max-width:600px){#mini{width:140px;height:94px}.hint{display:none}.chips{max-width:calc(100% - 170px)}}
+.dlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.dlist button{height:44px;border-radius:8px;background:#161a22;border:1px solid #2a3040;color:#e2e6ee;font-size:14px;text-align:left;padding:0 12px}
+.dlist button:active{background:#1e2430}
 </style>
 <div id="view">
-  <canvas id="map" aria-label="Schematic map of East London with transmitters and your car"></canvas>
-  <div class="tag"><b>LOCKED IN · sound prototype</b>Street View replaces this test map. Placeholder audio until real tapes are loaded.</div>
-  <div class="hint">Drag the map or use arrow keys to drive<br>Q / E seek · [ ] fine tune · 1–6 presets</div>
+  <div id="sv"></div>
+  <div class="fx"></div>
+  <div class="tag"><b>LOCKED IN</b>Prototype · placeholder audio</div>
   <div class="chips">
     <button class="chip" id="cruise" aria-pressed="false">Cruise</button>
-    <button class="chip on" id="ranges" aria-pressed="true">Transmitters</button>
+    <button class="chip" id="goBtn">Go to…</button>
+    <button class="chip on" id="mapBtn" aria-pressed="true">Map</button>
     <button class="chip" id="tapesBtn">Load tapes</button>
   </div>
+  <canvas id="mini" aria-label="Small map of East London showing transmitters and your position"></canvas>
+  <div class="hud" id="hud"></div>
+  <div class="note" id="note"></div>
+  <div class="hint">↑ ↓ drive · ← → look · or tap the arrows on the road<br>Q / E seek · [ ] fine tune · 1–6 presets</div>
 </div>
-
 <style>
 :root{
  --noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -154,7 +169,6 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
   </div>
  </div>
 </div>
-
 <style>
 .sheet{position:fixed;left:50%;bottom:220px;transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:rgba(12,14,20,.97);border:1px solid #2a3040;border-radius:10px;padding:18px 18px 16px;box-shadow:0 20px 50px rgba(0,0,0,.7);display:none;z-index:5}
 .sheet.open{display:block}
@@ -175,23 +189,33 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
   <p style="margin:0 0 6px">Swap the placeholder loops for real recordings (MP3, M4A or WAV). Files stay on this device. Nothing is uploaded.</p>
   <div id="tapeRows"></div>
 </div>
+<div class="sheet" id="dest" role="dialog" aria-label="Go to"><button class="x" data-close>×</button>
+  <h2>Go to</h2>
+  <p style="margin:0">Hyperlapse across East London. The radio follows you the whole way.</p>
+  <div class="dlist" id="dlist"></div>
+</div>
 
 </div>
 <script>
 {
-/* ---------- stations (sample data: positions reconstructed, audio placeholder) ---------- */
+/* ---------- config ---------- */
+const MAPS_KEY='AIzaSyAFMzlxkzvOFRPPqeQtdmIxIIHBC22_knE';
+/* stations: positions reconstructed, audio placeholder */
 const STATIONS=[
- {id:'kool',name:'Kool FM',freq:94.5,x:4.6,y:3.0,r0:1.3,r1:3.6,cap:1,area:'Hackney, E8',genre:'Jungle',years:'1991 onward',note:'First broadcast on 28 November 1991, on 94.5 FM, from Hackney.',tx:'Reconstructed area, not a verified transmitter site',syn:{bpm:168,key:0,bass:[0,0,-2,3,0,0,5,-2],padAmp:.05,padCut:900}},
- {id:'s2',name:'Station 2',freq:94.8,x:7.4,y:6.1,r0:1.0,r1:3.0,cap:1,area:'Bow, E3',genre:'Hardcore / jungle',years:'—',note:'A test station so you can hear two signals compete.',tx:'Placeholder',syn:{bpm:160,key:-3,bass:[0,3,0,-4],padAmp:.07,padCut:1400}},
- {id:'ghost',name:'Unknown signal',freq:94.6,x:11.6,y:0.8,r0:0,r1:7,cap:.32,area:'Somewhere past Stratford',genre:'Unknown',years:'Unknown',note:'A distant station that never comes in clean.',tx:'Unverified',syn:{bpm:172,key:2,bass:[0,-2],padAmp:.09,padCut:700,bassAmp:.6}}
+ {id:'kool',name:'Kool FM',freq:94.5,lat:51.5455,lng:-0.0560,r0:.8,r1:2.8,cap:1,area:'Hackney, E8',genre:'Jungle',years:'1991 onward',note:'First broadcast on 28 November 1991, on 94.5 FM, from Hackney.',tx:'Reconstructed area, not a verified transmitter site',syn:{bpm:168,key:0,bass:[0,0,-2,3,0,0,5,-2],padAmp:.05,padCut:900}},
+ {id:'s2',name:'Station 2',freq:94.8,lat:51.5295,lng:-0.0200,r0:.8,r1:2.6,cap:1,area:'Bow, E3',genre:'Hardcore / jungle',years:'—',note:'A test station so you can hear two signals compete.',tx:'Placeholder',syn:{bpm:160,key:-3,bass:[0,3,0,-4],padAmp:.07,padCut:1400}},
+ {id:'ghost',name:'Unknown signal',freq:94.6,lat:51.5640,lng:0.0250,r0:0,r1:7,cap:.32,area:'Somewhere past Leyton',genre:'Unknown',years:'Unknown',note:'A distant station that never comes in clean.',tx:'Unverified',syn:{bpm:172,key:2,bass:[0,-2],padAmp:.09,padCut:700,bassAmp:.6}}
 ];
-const AREAS=[['Clapton',5.3,1.0],['Dalston',2.2,2.5],['Hackney',4.3,2.2],['Homerton',6.3,3.0],['Hackney Wick',7.7,4.1],['Shoreditch',1.7,6.3],['Bethnal Green',4.0,6.6],['Bow',7.0,7.1],['Mile End',5.6,7.5],['Stratford',9.8,4.9],['Leyton',10.2,1.9]];
-const WKM=12,HKM=8,EPOCH=Date.UTC(1995,4,20)/1000,LO=87.5,HI=108,SEEK_MIN=.18;
-const ROUTE=[[1.7,6.0],[2.3,2.8],[4.4,2.6],[6.2,3.3],[7.6,4.4],[7.2,6.6],[5.6,7.2],[4.0,6.3],[1.7,6.0]];
+const PLACES=[['Shoreditch',51.5262,-0.0779],['Dalston',51.5463,-0.0755],['Hackney Central',51.5470,-0.0560],['Clapton',51.5615,-0.0560],['Homerton',51.5470,-0.0420],['Hackney Wick',51.5435,-0.0245],['Bethnal Green',51.5270,-0.0550],['Mile End',51.5250,-0.0335],['Bow',51.5290,-0.0240],['Stratford',51.5416,-0.0035]];
+const LAT0=51.566,LON0=-0.090,KX=111.32*Math.cos(51.54*Math.PI/180),KY=110.57,WKM=8.5,HKM=5;
+const toXY=(lat,lng)=>({x:(lng-LON0)*KX,y:(LAT0-lat)*KY});
+STATIONS.forEach(s=>Object.assign(s,toXY(s.lat,s.lng)));
+const AREAS=PLACES.filter(p=>['Shoreditch','Dalston','Hackney Central','Clapton','Hackney Wick','Bow','Stratford'].includes(p[0])).map(([n,la,ln])=>[n.replace(' Central',''),toXY(la,ln)]);
+const START={lat:51.5262,lng:-0.0779};
+const EPOCH=Date.UTC(1995,4,20)/1000,LO=87.5,HI=108,SEEK_MIN=.18;
 
 const $=id=>document.getElementById(id);
-/* presets as the car's previous owner left them, 4-6 empty */
-const S={on:false,freq:92.0,vol:.7,car:{x:1.9,y:5.9},target:null,keys:{},cruise:false,leg:0,ranges:true,speed:0,trail:[],best:null,
+const S={on:false,freq:92.0,vol:.7,car:toXY(START.lat,START.lng),tgt:null,keys:{},keyNext:0,cruise:false,cruiseNext:0,hyper:null,headTarget:null,speed:0,best:null,map:true,
   presets:[94.5,94.8,94.6,null,null,null],msg:null,msgUntil:0,seek:null,scan:false,scanUntil:0};
 
 /* ---------- audio ---------- */
@@ -347,52 +371,97 @@ function paintLCD(now){
   const dots=document.querySelectorAll('.knob .dot'),lit=Math.round(S.vol*dots.length);dots.forEach((d,i)=>d.classList.toggle('lit',i<lit));
 }
 
-/* ---------- map ---------- */
-const mc=$('map'),mx=mc.getContext('2d');let MW=0,MH=0,sc=1,ox=0,oy=0;
-function sizeMap(){const r=mc.getBoundingClientRect(),dpr=window.devicePixelRatio||1;MW=r.width;MH=r.height;mc.width=MW*dpr;mc.height=MH*dpr;mx.setTransform(dpr,0,0,dpr,0,0);
-  sc=Math.min(MW/WKM,(MH-40)/HKM)*.94;ox=(MW-WKM*sc)/2;oy=(MH-HKM*sc)/2+10}
-const P=(x,y)=>[ox+x*sc,oy+y*sc];
-function drawMap(t){
-  mx.fillStyle='#070707';mx.fillRect(0,0,MW,MH);
-  mx.strokeStyle='rgba(255,255,255,.035)';mx.lineWidth=1;
-  for(let i=0;i<=WKM;i++){const[a,b]=P(i,0),[,d]=P(i,HKM);mx.beginPath();mx.moveTo(a+.5,b);mx.lineTo(a+.5,d);mx.stroke()}
-  for(let j=0;j<=HKM;j++){const[a,b]=P(0,j),[c]=P(WKM,j);mx.beginPath();mx.moveTo(a,b+.5);mx.lineTo(c,b+.5);mx.stroke()}
-  mx.font='500 11px -apple-system,Helvetica,Arial,sans-serif';mx.textAlign='center';mx.fillStyle='rgba(200,192,180,.28)';
-  AREAS.forEach(([n,x,y])=>{const[a,b]=P(x,y);mx.fillText(n,a,b)});
-  if(S.ranges)STATIONS.forEach(s=>{const[a,b]=P(s.x,s.y);
-    mx.setLineDash([3,5]);mx.strokeStyle='rgba(124,196,255,.18)';mx.beginPath();mx.arc(a,b,s.r1*sc,0,7);mx.stroke();mx.setLineDash([]);
-    if(s.r0){mx.fillStyle='rgba(124,196,255,.05)';mx.beginPath();mx.arc(a,b,s.r0*sc,0,7);mx.fill()}
-    const pulse=S.on?.5+.5*Math.sin(t*3+s.freq):0;
-    mx.fillStyle=`rgba(255,80,60,${.45+.45*pulse})`;mx.beginPath();mx.moveTo(a,b-9);mx.lineTo(a-5,b+5);mx.lineTo(a+5,b+5);mx.closePath();mx.fill();
-    mx.fillStyle='rgba(160,210,255,.75)';mx.font='600 11px ui-monospace,Menlo,monospace';mx.fillText(s.freq.toFixed(1),a,b+19)});
-  mx.strokeStyle='rgba(255,226,184,.16)';mx.lineWidth=2;mx.beginPath();S.trail.forEach(([x,y],i)=>{const[a,b]=P(x,y);i?mx.lineTo(a,b):mx.moveTo(a,b)});mx.stroke();mx.lineWidth=1;
-  const[a,b]=P(S.car.x,S.car.y);const g=mx.createRadialGradient(a,b,0,a,b,22);g.addColorStop(0,'rgba(255,220,170,.35)');g.addColorStop(1,'rgba(255,220,170,0)');
-  mx.fillStyle=g;mx.beginPath();mx.arc(a,b,22,0,7);mx.fill();mx.fillStyle='#ffe2b8';mx.beginPath();mx.arc(a,b,5,0,7);mx.fill();
+/* ---------- street view ---------- */
+let G=null,pano=null,sv=null;
+const note=t=>{$('note').textContent=t;$('note').classList.toggle('show',!!t)};
+const hud=t=>{if(t)$('hud').textContent=t;$('hud').classList.toggle('show',!!t)};
+window.initSV=()=>{
+  G=google.maps;
+  pano=new G.StreetViewPanorama($('sv'),{position:START,pov:{heading:60,pitch:0},zoom:0,disableDefaultUI:true,linksControl:true,clickToGo:true,keyboardShortcuts:false,showRoadLabels:false,motionTracking:false,motionTrackingControl:false,addressControl:false,fullscreenControl:false,panControl:false,zoomControl:false,enableCloseButton:false,imageDateControl:false});
+  sv=new G.StreetViewService();
+  pano.addListener('position_changed',()=>{const p=pano.getPosition();if(!p)return;const t=toXY(p.lat(),p.lng());if(Math.hypot(t.x-S.car.x,t.y-S.car.y)>1.5)S.car={...t};S.tgt=t});
+};
+window.gm_authFailure=()=>note('Google turned down the Maps key. It may still be switching on (this can take a few minutes), or billing or the Maps JavaScript API isn’t enabled yet.');
+
+const ang=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
+const headingTo=(a,b)=>{const A=toXY(a.lat,a.lng),B=toXY(b.lat,b.lng);return(Math.atan2(B.x-A.x,A.y-B.y)*180/Math.PI+360)%360};
+function stepDir(back){
+  if(!pano||S.hyper)return false;const links=(pano.getLinks()||[]).filter(Boolean);if(!links.length)return false;
+  const h=pano.getPov().heading+(back?180:0);let best=links[0];links.forEach(l=>{if(ang(l.heading,h)<ang(best.heading,h))best=l});
+  if(ang(best.heading,h)>100)return false;
+  pano.setPano(best.pano);if(!back)S.headTarget=best.heading;return true;
+}
+function headTick(dt){
+  if(!pano||S.headTarget==null)return;const p=pano.getPov(),d=((S.headTarget-p.heading)%360+540)%360-180;
+  if(Math.abs(d)<.5){S.headTarget=null;return}
+  pano.setPov({heading:p.heading+d*Math.min(1,dt*(S.hyper?7:3.5)),pitch:p.pitch});
+}
+function keysTick(dt,now){
+  if(!pano)return;const k=S.keys;
+  if((k.ArrowUp||k.w)&&now>S.keyNext){stopCruise();stepDir(false);S.keyNext=now+450}
+  if((k.ArrowDown||k.s)&&now>S.keyNext){stopCruise();stepDir(true);S.keyNext=now+450}
+  const turn=(k.ArrowRight||k.d?1:0)-(k.ArrowLeft||k.a?1:0);
+  if(turn){S.headTarget=null;const p=pano.getPov();pano.setPov({heading:p.heading+turn*75*dt,pitch:p.pitch})}
+}
+function cruiseTick(now){
+  if(!S.cruise||!pano||S.hyper||now<S.cruiseNext)return;S.cruiseNext=now+1150;
+  if(!stepDir(false)){const links=(pano.getLinks()||[]).filter(Boolean);
+    if(links.length){const h=pano.getPov().heading;let b=links[0];links.forEach(l=>{if(ang(l.heading,h)<ang(b.heading,h))b=l});S.headTarget=b.heading}}
+}
+const stopCruise=()=>{if(S.cruise){S.cruise=false;paintCruise()}};
+function paintCruise(){$('cruise').classList.toggle('on',S.cruise);$('cruise').setAttribute('aria-pressed',S.cruise)}
+
+/* hyperlapse: sample a line every 50 m, snap each point to the nearest Street View photo, play them fast */
+const meta=pt=>new Promise(r=>{try{sv.getPanorama({location:pt,radius:70,source:G.StreetViewSource.OUTDOOR,preference:G.StreetViewPreference.NEAREST},(d,st)=>r(st==='OK'&&d&&d.location?{pano:d.location.pano,lat:d.location.latLng.lat(),lng:d.location.latLng.lng()}:null))}catch(e){r(null)}});
+async function goTo(name,lat,lng){
+  if(!pano||!sv)return;stopCruise();
+  const p=pano.getPosition(),a={lat:p.lat(),lng:p.lng()},b={lat,lng},A=toXY(a.lat,a.lng),B=toXY(lat,lng);
+  const n=Math.max(2,Math.ceil(Math.hypot(B.x-A.x,B.y-A.y)/.05));
+  const pts=Array.from({length:n+1},(_,i)=>({lat:a.lat+(b.lat-a.lat)*i/n,lng:a.lng+(b.lng-a.lng)*i/n}));
+  const H={name,pts,res:new Array(pts.length),i:1,next:0,cur:null,path:[toXY(a.lat,a.lng)]};S.hyper=H;hud('→  '+name.toUpperCase());
+  let k=1;const worker=async()=>{while(k<pts.length&&S.hyper===H){const j=k++;H.res[j]=await meta(pts[j])}};
+  Promise.all([1,2,3,4,5,6].map(worker));
+}
+function hyperTick(now){
+  const H=S.hyper;if(!H||now<H.next)return;
+  let j=H.i;
+  while(j<H.pts.length){if(H.res[j]===undefined)return;const r=H.res[j];if(r&&(!H.cur||r.pano!==H.cur.pano))break;j++}
+  if(j>=H.pts.length){S.hyper=null;hud(H.name.toUpperCase());setTimeout(()=>{if(!S.hyper)hud(null)},1600);return}
+  const r=H.res[j];H.i=j+1;
+  const nx=H.res.slice(j+1).find(x=>x&&x.pano!==r.pano)||H.pts.at(-1);
+  pano.setPano(r.pano);S.headTarget=headingTo(r,nx);H.cur=r;H.path.push(toXY(r.lat,r.lng));H.next=now+330;
+}
+function moveCar(dt){
+  const c=S.car,px=c.x,py=c.y;
+  if(S.tgt){const dx=S.tgt.x-c.x,dy=S.tgt.y-c.y,d=Math.hypot(dx,dy),v=S.hyper?Math.max(d/.33,.05):Math.max(d/.9,.02),m=Math.min(d,v*dt);if(d>1e-5){c.x+=dx/d*m;c.y+=dy/d*m}}
+  S.speed=Math.hypot(c.x-px,c.y-py)/Math.max(dt,1e-3);
 }
 
-/* ---------- driving ---------- */
-function drive(dt){
-  const c=S.car,px=c.x,py=c.y;let vx=0,vy=0;const k=S.keys,sp=.9;
-  if(k.ArrowLeft||k.a)vx-=1;if(k.ArrowRight||k.d)vx+=1;if(k.ArrowUp||k.w)vy-=1;if(k.ArrowDown||k.s)vy+=1;
-  if(vx||vy){S.cruise=false;paintCruise();const n=Math.hypot(vx,vy);c.x+=vx/n*sp*dt;c.y+=vy/n*sp*dt}
-  else if(S.target){const dxk=S.target.x-c.x,dyk=S.target.y-c.y,d=Math.hypot(dxk,dyk),m=Math.min(d,1.4*dt);if(d>.01){c.x+=dxk/d*m;c.y+=dyk/d*m}}
-  else if(S.cruise){const w=ROUTE[(S.leg+1)%ROUTE.length],dxk=w[0]-c.x,dyk=w[1]-c.y,d=Math.hypot(dxk,dyk),m=.35*dt;if(d<m){S.leg=(S.leg+1)%(ROUTE.length-1)}else{c.x+=dxk/d*m;c.y+=dyk/d*m}}
-  c.x=Math.min(WKM,Math.max(0,c.x));c.y=Math.min(HKM,Math.max(0,c.y));
-  S.speed=Math.hypot(c.x-px,c.y-py)/Math.max(dt,1e-3);
-  if(S.speed>.01){S.trail.push([c.x,c.y]);if(S.trail.length>240)S.trail.shift()}
+/* ---------- mini map ---------- */
+const mc=$('mini'),mx=mc.getContext('2d');let MW=0,MH=0,sc=1,ox=0,oy=0;
+function sizeMini(){const r=mc.getBoundingClientRect(),dpr=window.devicePixelRatio||1;MW=r.width;MH=r.height;if(!MW)return;mc.width=MW*dpr;mc.height=MH*dpr;mx.setTransform(dpr,0,0,dpr,0,0);sc=Math.min(MW/WKM,MH/HKM);ox=(MW-WKM*sc)/2;oy=(MH-HKM*sc)/2}
+const P=(x,y)=>[ox+x*sc,oy+y*sc];
+function drawMini(t){
+  if(!MW)return;mx.clearRect(0,0,MW,MH);
+  mx.font='500 9px -apple-system,Helvetica,Arial,sans-serif';mx.textAlign='center';mx.fillStyle='rgba(220,212,200,.35)';
+  if(MW>160)AREAS.forEach(([n,p])=>{const[a,b]=P(p.x,p.y);mx.fillText(n,a,b-6)});
+  STATIONS.forEach(s=>{const[a,b]=P(s.x,s.y);
+    mx.setLineDash([2,4]);mx.strokeStyle='rgba(124,196,255,.25)';mx.beginPath();mx.arc(a,b,s.r1*sc,0,7);mx.stroke();mx.setLineDash([]);
+    if(s.r0){mx.fillStyle='rgba(124,196,255,.07)';mx.beginPath();mx.arc(a,b,s.r0*sc,0,7);mx.fill()}
+    mx.fillStyle=`rgba(255,80,60,${S.on?.55+.4*Math.sin(t*3+s.freq):.5})`;mx.beginPath();mx.moveTo(a,b-5);mx.lineTo(a-3,b+3);mx.lineTo(a+3,b+3);mx.fill()});
+  if(S.hyper){mx.strokeStyle='rgba(255,226,184,.5)';mx.lineWidth=1.5;mx.beginPath();S.hyper.path.forEach((p,i)=>{const[a,b]=P(p.x,p.y);i?mx.lineTo(a,b):mx.moveTo(a,b)});mx.stroke();
+    const e=S.hyper.pts.at(-1),E=toXY(e.lat,e.lng),[ea,eb]=P(E.x,E.y);mx.strokeStyle='rgba(255,226,184,.8)';mx.beginPath();mx.arc(ea,eb,4,0,7);mx.stroke();mx.lineWidth=1}
+  const[a,b]=P(S.car.x,S.car.y);mx.fillStyle='rgba(255,226,184,.25)';mx.beginPath();mx.arc(a,b,8,0,7);mx.fill();mx.fillStyle='#ffe2b8';mx.beginPath();mx.arc(a,b,3.2,0,7);mx.fill();
+  if(pano){const h=pano.getPov().heading*Math.PI/180;mx.strokeStyle='#ffe2b8';mx.beginPath();mx.moveTo(a,b);mx.lineTo(a+Math.sin(h)*11,b-Math.cos(h)*11);mx.stroke()}
 }
-function paintCruise(){$('cruise').classList.toggle('on',S.cruise);$('cruise').setAttribute('aria-pressed',S.cruise)}
 
 /* ---------- loop ---------- */
 let last=performance.now();
-function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;drive(dt);seekTick(dt,now);reception(dt,now/1000);drawMap(now/1000);paintLCD(now);requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
+  keysTick(dt,now);cruiseTick(now);hyperTick(now);headTick(dt);moveCar(dt);seekTick(dt,now);reception(dt,now/1000);
+  if(S.map)drawMini(now/1000);paintLCD(now);$('view').classList.toggle('hyper',!!S.hyper);requestAnimationFrame(frame)}
 
 /* ---------- input ---------- */
-const toKm=e=>{const r=mc.getBoundingClientRect();return{x:(e.clientX-r.left-ox)/sc,y:(e.clientY-r.top-oy)/sc}};
-mc.addEventListener('pointerdown',e=>{mc.setPointerCapture(e.pointerId);S.target=toKm(e);S.cruise=false;paintCruise()});
-mc.addEventListener('pointermove',e=>{if(S.target)S.target=toKm(e)});
-const endDrag=()=>{S.target=null};mc.addEventListener('pointerup',endDrag);mc.addEventListener('pointercancel',endDrag);
-
 /* fine tune: drag across the display; on release, lock on if close to a station */
 let ld=null;const lcd=$('lcd');
 lcd.addEventListener('pointerdown',e=>{if(!S.on)return;lcd.setPointerCapture(e.pointerId);ld={x:e.clientX,f:S.freq}});
@@ -427,12 +496,11 @@ window.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('inp
   if(e.key==='['){setFreq(r1(S.freq-.1));return}if(e.key===']'){setFreq(r1(S.freq+.1));return}
   if(e.key==='q'){startSeek(-1);return}if(e.key==='e'){startSeek(1);return}
   if(/^[1-6]$/.test(e.key)){recall(+e.key-1);return}
-  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)){S.keys[e.key]=true;e.preventDefault()}});
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)){if(!S.keys[e.key]&&(e.key==='ArrowUp'||e.key==='w'||e.key==='ArrowDown'||e.key==='s'))S.keyNext=0;S.keys[e.key]=true;e.preventDefault()}});
 window.addEventListener('keyup',e=>{S.keys[e.key]=false});
 window.addEventListener('blur',()=>{S.keys={}});
-
-$('cruise').onclick=()=>{S.cruise=!S.cruise;if(S.cruise){let bi=0,bd=1e9;ROUTE.forEach((w,i)=>{const d=Math.hypot(w[0]-S.car.x,w[1]-S.car.y);if(d<bd){bd=d;bi=i}});S.leg=Math.max(0,Math.min(bi,ROUTE.length-2))}paintCruise()};
-$('ranges').onclick=()=>{S.ranges=!S.ranges;$('ranges').classList.toggle('on',S.ranges);$('ranges').setAttribute('aria-pressed',S.ranges)};
+$('cruise').onclick=()=>{S.cruise=!S.cruise;S.cruiseNext=0;paintCruise()};
+$('mapBtn').onclick=()=>{S.map=!S.map;$('mini').classList.toggle('off',!S.map);$('mapBtn').classList.toggle('on',S.map);$('mapBtn').setAttribute('aria-pressed',S.map);if(S.map)sizeMini()};
 
 /* ---------- sheets ---------- */
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -450,9 +518,17 @@ function renderTapes(){
     catch(err){lab.firstChild.nodeValue='Couldn’t read that file'}})
 }
 
+$('dlist').innerHTML=PLACES.map((p,i)=>`<button data-i="${i}">${esc(p[0])}</button>`).join('');
+$('dlist').querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=PLACES[+b.dataset.i];show(null);goTo(p[0],p[1],p[2])});
+$('goBtn').onclick=()=>{if(!pano){note('Street View is still loading.');setTimeout(()=>note(null),1500);return}show('dest')};
+
 /* ---------- start ---------- */
-new ResizeObserver(sizeMap).observe(mc);
-renderPresets();setVol(S.vol);sizeMap();paintPower();paintLCD(performance.now());requestAnimationFrame(frame);
+new ResizeObserver(sizeMini).observe(mc);
+renderPresets();setVol(S.vol);sizeMini();paintPower();paintLCD(performance.now());requestAnimationFrame(frame);
+const gs=document.createElement('script');gs.async=true;
+gs.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(MAPS_KEY)+'&v=weekly&callback=initSV';
+gs.onerror=()=>note('Couldn’t reach Google Maps. Check your connection and reload.');
+document.head.appendChild(gs);
 }
 </script>
 </body>
