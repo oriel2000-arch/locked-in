@@ -412,15 +412,21 @@ TYPES.frame = P => {
       if (f % 3 === 1 && F.name === 'front') { rail(F, -F.len / 2, F.len / 2, y0, 1.6, 0.26, 0.9); fragH(F, -F.len / 2, F.len / 2, y0, 1.6, 2, 0.12, ORDER.rail, 0.9, 0.85); }
     } else wash(F, -F.len / 2, F.len / 2, B, TH, 0, washUp(0.7, 20, 0.05));
     frameGrid(F, B, TH, FH, nb, { sb: 0.1, sk: 0.75, fb: 0.09, fk: 0.75, nodes: 0.5 });
+    // the outline (kind 5, so the drifting dark spares it like a lit window), drawn firmly so the long low shape holds against the dark: corners, roof edge, the line over the open ground floor
+    for (const u of [-F.len / 2 + 0.05, F.len / 2 - 0.05]) fragV(F, u, 0, TH + 0.5, 0.3, 5, 0.2, ORDER.edge, 0.9, 1);
+    fragH(F, -F.len / 2, F.len / 2, TH + 0.5, 0.2, 5, 0.17, ORDER.roof, 0.9, 1);
+    fragH(F, -F.len / 2, F.len / 2, B, 0.25, 5, 0.14, ORDER.slab, 0.9, 1);
+    fragH(F, -F.len / 2, F.len / 2, 0.05, 0.1, 2, 0.08, ORDER.slab, 0.9, 0.85);
+    if (longF) for (let c = 0; c <= nb; c += 2) fragV(F, -F.len / 2 + c * bw, 0, B, -1.5, 3, 0.12, ORDER.edge, 0.9, 0.9);   // pilotis under the first floor
+    else for (const u of [-F.len / 2 + 1.2, F.len / 2 - 1.2]) fragV(F, u, B, TH, 0.1, 3, 0.1, ORDER.edge, 0.9, 0.8);       // end walls: an inset edge either side
   });
-  roofline(faces, TH + 0.5);
   const tx = 4 - W / 2 - 4, tH = TH + 7, tower = box(tx, -2, 6, 6);
   tower.forEach(F => {
     for (let j = 0, y = 0.2; y < tH; y += 0.45, j++) for (let i = 0, u = -2.8 + (j % 2) * 0.3; u < 2.8; u += 0.6, i++) if (bay(i, j) < 0.5 * Math.exp(-y / 30) + 0.08) pt(...at(F, u, y, 0), dim, 4, 0.07, ORDER.mass, MK.dash, F.u, 0.4);   // brick coursing
-    fragV(F, -3, 0, tH, 0.2, 3, 0.14, ORDER.edge, 0.9, 0.85);
+    fragV(F, -3, 0, tH, 0.2, 5, 0.18, ORDER.edge, 0.9, 1);
+    fragH(F, -3, 3, tH, 0.1, 5, 0.16, ORDER.roof, 0.8, 1);
     if (F.name === 'front') windowAt(F, 0, tH - 2.4, 1.6, 1.4, 0.3, 0.9, { col: C('sodium'), b0: 0.25, b1: 0.2 });
   });
-  roofline(tower, tH);
   for (let f = 1; f < N; f += 3) { const y = B + f * FH; for (const zz of [-3.2, -0.8]) for (const yy of [y, y + 2.4]) fragH({ c: [tx - 9, 0, zz], u: [1, 0, 0], n: [0, 0, 1] }, -6, 6, yy, 0, 2, 0.1, ORDER.slab, 0.8, 0.6); }
   return { beacon: [tx, tH + 3, -2], mid: 4, TH, W };
 };
@@ -455,17 +461,21 @@ return { beacon: place(R0.beacon), mid: place([R0.mid, 0, 0]), TH, size: Math.ma
    THE STATIONS: estates strung along the dial. Moving through the city is moving through the band.
    Stand-in towers for now; each will get its own architecture.
    ===================================================================== */
-const STATIONS = [   // frequencies and names are placeholders until the real station list arrives
-  { f: 88.6, name: 'Placeholder broadcast', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
-  { f: 91.3, name: 'Placeholder broadcast', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
-  { f: 94.5, name: 'Placeholder broadcast', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
+const STATIONS = [   // the stations, in dial order; positions along the walk are set after sorting
+  { f: 89.4, name: 'London Underground', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
+  { f: 92.3, name: 'Déjà Vu FM', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
+  { f: 94.5, name: 'Kool FM', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
       lamps: [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [42, -22], [57, 30]], low: [[-75, -34, 72, 4, true, 0.3], [48, -64, 66, 5, false, 0.28]] } },
-  { f: 97.2, name: 'Placeholder broadcast', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
-  { f: 99.8, name: 'Placeholder broadcast', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
-  { f: 102.6, name: 'Placeholder broadcast', site: { type: 'system', lit: 0.8, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
-  { f: 105.4, name: 'Placeholder broadcast', site: { type: 'frame', lit: 1, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
+  { f: 96.6, name: 'Heat FM', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
+  { f: 92.5, name: 'Weekend Rush', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
+  { f: 100.3, name: 'Rinse FM', site: { type: 'system', lit: 0.8, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
+  { f: 103.0, name: 'Delight FM', site: { type: 'frame', lit: 1, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
 ];
 const NS = STATIONS.length;
+// dial order is walk order: sort by frequency, then lay the estates out along a wandering line
+STATIONS.sort((a, b) => a.f - b.f);
+const WALK = [[0, 0], [420, -110], [840, 30], [1260, -60], [1680, 90], [2100, -30], [2520, 60]];
+STATIONS.forEach((S, i) => { [S.site.x, S.site.z] = WALK[i]; });
 STATIONS.forEach((S, i) => { curTower = i; Object.assign(S, buildSite(S.site)); });
 curTower = NS;                                                         // everything after this answers to the strongest station
 /* ---------------- far city: other estates on the horizon, a few lit windows each, two red aircraft lights ---------------- */
@@ -691,10 +701,14 @@ new ResizeObserver(resize).observe(host); resize();
    ===================================================================== */
 let ac = null, musicG, staticG, analyser, fft, stG = [];
 // each placeholder station gets its own loop: a different tempo, bassline and chord
-const LOOPS = [
-  { bpm: 172, bass: [0, 3, 0, -2, 0, 3, 5, 7], root: 98 }, { bpm: 176, bass: [0, 0, 3, 5, 0, 0, -2, -4], root: 104 }, { bpm: 168, bass: [0, 0, -2, 3, 0, 0, 5, -2], root: 110 },
-  { bpm: 164, bass: [0, 5, 3, 0, -2, 0, 3, -5], root: 117 }, { bpm: 170, bass: [0, -2, -4, -2, 0, 3, 0, -5], root: 92 }, { bpm: 160, bass: [0, 0, 0, -5, 0, 0, -7, -5], root: 82 },
-  { bpm: 174, bass: [0, 7, 5, 3, 0, 3, 5, 10], root: 123 }];
+const LOOPS = [   // placeholder broadcasts, one per station, in the station's genre
+  { style: 'house', bpm: 124, bass: [0, 0, 3, 0, 5, 3, 0, -2], root: 110 },     // London Underground: house, garage
+  { style: 'garage', bpm: 134, bass: [0, 3, 5, 3, 0, -2, 0, 3], root: 104 },    // Déjà Vu: garage, grime
+  { style: 'jungle', bpm: 172, bass: [0, 3, 0, -2, 0, 3, 5, 7], root: 98 },     // Weekend Rush: jungle
+  { style: 'jungle', bpm: 168, bass: [0, 0, -2, 3, 0, 0, 5, -2], root: 110 },   // Kool FM: jungle, drum & bass
+  { style: 'garage', bpm: 132, bass: [0, 5, 3, 0, -2, 0, 3, -5], root: 117 },   // Heat FM
+  { style: 'grime', bpm: 140, bass: [0, 0, 0, -5, 0, 0, -7, -5], root: 82 },    // Rinse FM: jungle, garage, grime
+  { style: 'garage', bpm: 132, bass: [0, 7, 5, 3, 0, 3, 5, 10], root: 123 }];   // Delight FM: UK garage, 2-step
 async function renderLoop(sr, V) {
   const bpm = V.bpm, st = 60 / bpm / 4, bars = 8, dur = bars * 16 * st;
   const c = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
@@ -709,7 +723,13 @@ async function renderLoop(sr, V) {
   const bass = V.bass;
   for (let b = 0; b < bars; b++) {
     const t0 = b * 16 * st;
-    for (let i = 0; i < 16; i++) { const t = t0 + i * st; if (i === 0 || i === 10 || (b % 2 && i === 2)) kick(t); if (i === 4 || i === 12) snare(t, 1); if (i === 7 || i === 9 || i === 15) snare(t, .3); if (i % 2 === 0) hat(t, i % 4 === 2 ? 1 : .6); }
+    for (let i = 0; i < 16; i++) {
+      const t = t0 + i * st, sw = i % 2 ? st * 0.3 : 0;                 // garage and house swing their off-sixteenths
+      if (V.style === 'house') { if (i % 4 === 0) kick(t); if (i === 4 || i === 12) snare(t, .55); if (i % 4 === 2) hat(t, 1.2); else if (i % 2) hat(t + sw, .35); }
+      else if (V.style === 'garage') { if (i === 0 || i === 10 || (b % 2 && i === 7)) kick(t); if (i === 4 || i === 12) snare(t, .9); if (i === 15 && b % 2) snare(t + sw, .35); if (i % 2 === 0 || i === 3 || i === 11) hat(t + sw, i % 4 === 2 ? 1 : .5); }
+      else if (V.style === 'grime') { if (i === 0 || (b % 2 ? i === 6 : i === 11)) kick(t); if (i === 8) snare(t, 1.1); if (i % 2 === 0) hat(t, i % 4 === 0 ? .8 : .4); }
+      else { if (i === 0 || i === 10 || (b % 2 && i === 2)) kick(t); if (i === 4 || i === 12) snare(t, 1); if (i === 7 || i === 9 || i === 15) snare(t, .3); if (i % 2 === 0) hat(t, i % 4 === 2 ? 1 : .6); }
+    }
     const os = c.createOscillator(), g = c.createGain(), bt = 16 * st; os.frequency.value = 55 * Math.pow(2, bass[b] / 12);
     g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(.55, t0 + .02); g.gain.setValueAtTime(.55, t0 + bt * .85); g.gain.linearRampToValueAtTime(0, t0 + bt - .01); os.connect(g); g.connect(comp); os.start(t0); os.stop(t0 + bt);
   }
