@@ -123,8 +123,7 @@ function lowRise(x0, z0, len, floors, ax, pLit) {
 const FH = 2.75, BASE = 5.5;
 const lampWash = (u, y) => 0.55 * Math.exp(-y / 13) + 0.06;            // sodium from the street, fading up the wall
 // one estate: the block, its lamps, its low-rise neighbours, its survey grid. Built in local space, then placed.
-function buildSite(P) {
-const first = home.length / 3;
+function slabType(P) {
 const TW = P.TW, TD = P.TD, FLOORS = P.FLOORS, TH = BASE + FLOORS * FH, L = P.lit;
 const SX = TW / 2 + 9.5, SW = 7, SD = 7, SH = TH + 6;                 // service tower, when there is one
 const slab = box(0, 0, TW, TD);
@@ -211,19 +210,237 @@ for (let f = 1; f < FLOORS; f += 3) {
   // no service tower: a mast and its light on the roof instead
   for (let y = TH; y < TH + 8; y += 1.0) pt(TW / 4, y + 0.5, 0, dim, 6, 0.1, ORDER.roof, MK.dash, [0, 1, 0], 0.9);
 }
+return { beacon, mid, TH, W: TW + 16 };
+}
+
+/* ---------------- shared pieces for the estates ---------------- */
+// railings: a comb of short verticals along a face
+function rail(F, u0, u1, y, o, step = 0.24, keep = 0.85) { for (let u = u0; u < u1; u += step) if (rnd() < keep) pt(...at(F, u, y + 0.55, o), dim, 11, 0.07 + rnd() * 0.04, ORDER.rail, MK.dash, [0, 1, 0], 1.0); }
+// a solid concrete parapet: its two edges and a faint dither between
+function parapet(F, u0, u1, y, o, h = 1.0, fill = 0.25, o2 = {}) {
+  fragH(F, u0, u1, y + h, o, 11, o2.top ?? 0.11, ORDER.rail, 0.8, 0.85);
+  fragH(F, u0, u1, y, o, 11, 0.08, ORDER.rail, 0.8, 0.6);
+  for (let i = 0, u = u0; u < u1; u += 0.4, i++) for (let j = 0; j < 2; j++) if (bay(i, j) < fill) pt(...at(F, u, y + 0.3 + j * 0.4, o), dim, 11, 0.06, ORDER.rail, MK.dot, [0, 0, 0], 0.09);
+}
+// a glazed balcony front: a sparse dither of cells, glass catching the street light
+function glassFront(F, u0, u1, y, o) {
+  fragH(F, u0, u1, y + 1.0, o, 11, 0.1, ORDER.rail, 0.7, 0.9);
+  for (let i = 0, u = u0 + 0.1; u < u1; u += 0.2, i++) for (let j = 0; j < 5; j++) if (bay(i, j) < 0.3) pt(...at(F, u, y + 0.1 + j * 0.2, o), C('dim'), 11, 0.07, ORDER.rail, MK.cell, [0, 0, 0], 0.1);
+}
+// the structure of a face: floor lines, fins, crosses at the joints, a strong corner
+function frameGrid(F, y0, y1, fh, bays, o = {}) {
+  const bw = F.len / bays;
+  for (let y = y0; y <= y1 + 0.01; y += fh) fragH(F, -F.len / 2, F.len / 2, y, 0.15, 2, o.sb ?? 0.075, ORDER.slab, 0.9, o.sk ?? 0.5);
+  for (let c = 0; c <= bays; c++) fragV(F, -F.len / 2 + c * bw, y0, y1, 0.2, 3, o.fb ?? 0.06, ORDER.edge, 0.9, o.fk ?? 0.42);
+  if (o.nodes) for (let y = y0; y <= y1 + 0.01; y += fh) for (let c = 0; c <= bays; c++) if (rnd() < o.nodes) pt(...at(F, -F.len / 2 + c * bw, y, 0.25), dim, 3, 0.11, ORDER.edge, MK.cross, [0, 0, 0], 0.6);
+  fragV(F, -F.len / 2, o.corner0 ?? 0, y1 + 1, 0.3, 3, 0.15, ORDER.edge, 0.9, 0.85);
+}
+const washUp = (k = 0.55, fall = 13, base = 0.06) => (u, y) => k * Math.exp(-y / fall) + base;
+const bandSkip = (B, fh) => (u, y) => { const r = (y - B) % fh; return y > B && r > 0.75 && r < 2.25; };
+function roofline(faces, y) { faces.forEach(F => fragH(F, -F.len / 2, F.len / 2, y, 0, 6, 0.09, ORDER.roof, 0.9, 0.7)); }
+function plant(cx, cz, w, d, y, h) { box(cx, cz, w, d).forEach(F => { fragH(F, -F.len / 2, F.len / 2, y + h, 0, 6, 0.08, ORDER.roof, 0.8, 0.7); fragV(F, -F.len / 2, y, y + h, 0, 6, 0.08, ORDER.roof, 0.8, 0.8); }); }
+function mast(x, z, y, h) { for (let k = 0; k < h; k++) pt(x, y + k + 0.5, z, dim, 6, 0.1, ORDER.roof, MK.dash, [0, 1, 0], 0.9); }
+const FACE = (cx, cz, nx, nz) => ({ c: [cx, 0, cz], u: [-nz, 0, nx], n: [nx, 0, nz] });
+const TYPES = {};
+
+/* 1. The everyday point block: sixteen storeys, a panel grid, a recessed balcony stack wrapping one corner, a plant room on top */
+TYPES.point = P => {
+  const W = 20, D = 18, N = 16, B = 3.2, TH = B + N * FH, faces = box(0, 0, W, D);
+  faces.forEach(F => {
+    const front = F.name === 'front', right = F.name === 'right', back = F.name === 'back';
+    const bays = Math.round(F.len / 3.3), bw = F.len / bays;
+    for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH;
+      for (let c = 0; c < bays; c++) {
+        const uc = -F.len / 2 + (c + 0.5) * bw;
+        if ((front && c === bays - 1) || (right && c === 0)) {      // the corner loggias: deep, dark, railed at the face
+          windowAt(F, uc, y0 + 0.15, bw - 0.6, 2.1, 1.6, 0.4 * P.lit);
+          rail(F, uc - bw / 2 + 0.1, uc + bw / 2 - 0.1, y0, 0.05);
+          fragH(F, uc - bw / 2, uc + bw / 2, y0, 0.05, 2, 0.1, ORDER.rail, 0.7, 0.85);
+        } else if (back && c === Math.floor(bays / 2)) windowAt(F, uc, y0 + FH / 2 + 0.3, 0.7, 0.9, 0.2, 0.55, { col: C('sodium'), b0: 0.2, b1: 0.25 });  // the stair, at the half-landings
+        else windowAt(F, uc, y0 + 0.85, front || back ? 2.4 : 1.5, 1.35, 0.25, 0.3 * P.lit);
+      }
+    }
+    frameGrid(F, B, TH, FH, bays, { sk: 0.45, fk: 0.35, nodes: 0.35 });
+    wash(F, -F.len / 2, F.len / 2, B, TH, 0, washUp(0.5, 14), bandSkip(B, FH));
+    if (front) windowAt(F, -4, 0.4, 3, 2.2, 0.8, 1, { col: C('amber'), b0: 0.3, b1: 0.1 });   // the lobby
+  });
+  roofline(faces, TH + 0.8); plant(0, -2, 7, 6, TH, 4);
+  return { beacon: [0, TH + 4.6, -2], mid: 0, TH, W };
+};
+
+/* 2. The cluster: three shafts pushed together at offsets, every floor a heavy balcony band, the top stepping */
+TYPES.cluster = P => {
+  const B = 4, S = [{ cx: -10, cz: 0, w: 10, d: 12, n: 28 }, { cx: 0, cz: 3, w: 10, d: 12, n: 32 }, { cx: 10, cz: -1, w: 10, d: 12, n: 25 }];
+  S.forEach((s, k) => {
+    const TH = B + s.n * FH, faces = box(s.cx, s.cz, s.w, s.d);
+    faces.forEach(F => {
+      const side = F.name === 'left' || F.name === 'right';
+      const nb = F.name === 'left' ? S[k - 1] : F.name === 'right' ? S[k + 1] : null;
+      const f0 = nb ? Math.min(s.n, nb.n) : 0;                        // a side face only shows above its neighbour
+      for (let f = f0; f < s.n; f++) {
+        const y0 = B + f * FH;
+        if (!side) {
+          parapet(F, -F.len / 2, F.len / 2, y0, 1.5, 1.0, f % 4 === 0 ? 0.45 : 0.28, { top: 0.17 });
+          for (let c = 0; c < 3; c++) windowAt(F, -F.len / 2 + (c + 0.5) * F.len / 3, y0 + 0.2, 2.6, 2.0, 0.4, 0.33 * P.lit);
+          for (const u of [-F.len / 2, F.len / 2]) pt(...at(F, u, y0 + 0.5, 0.75), dim, 11, 0.07, ORDER.rail, MK.dash, F.n, 1.4);   // band returns
+        } else windowAt(F, 0, y0 + 0.8, 0.9, 1.4, 0.2, 0.3 * P.lit);
+      }
+      if (f0 < s.n) {
+        const yb = B + f0 * FH;
+        fragV(F, -F.len / 2, f0 ? yb : 0, TH + 1, 0.3, 3, 0.15, ORDER.edge, 0.9, 0.85);
+        if (side) wash(F, -F.len / 2, F.len / 2, yb, TH, 0, washUp(0.6, 22, 0.05), (u) => Math.abs(u) < 0.7);
+        else for (let y = yb; y <= TH; y += FH) fragH(F, -F.len / 2, F.len / 2, y, 0.15, 2, 0.06, ORDER.slab, 0.9, 0.4);
+      }
+    });
+    roofline(faces, TH + 1);
+    if (k === 1) for (let c = 0; c < 2; c++) windowAt(faces[0], -2.5 + c * 5, 0.4, 3.4, 2.4, 1.2, 1, { col: C('amber'), b0: 0.3, b1: 0.1 });
+  });
+  const TH = B + 32 * FH; mast(0, 3, TH, 5);
+  return { beacon: [0, TH + 5.4, 3], mid: 0, TH, W: 30 };
+};
+
+/* 3. The service tower and its bridges: the approved block */
+TYPES.slab = P => slabType(P);
+
+/* 4. The deck block on legs: a wide block lifted over a road, glazed and solid balconies in a checkerboard, upper floors stepping back */
+TYPES.deck = P => {
+  const W = 50, D = 12, B = 6.5, N = 7, TH0 = B + N * FH, N2 = 3, TH = TH0 + N2 * FH, faces = box(0, 0, W, D);
+  for (const x of [-7.2, -6.4, 6.4, 7.2]) for (const z of [-4.5, 4.5]) fragV({ c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] }, 0, 0, B, 0, 3, 0.2, ORDER.edge, 0.9, 1);
+  for (const z of [-6, 6]) fragH({ c: [0, 0, z], u: [1, 0, 0], n: [0, 0, 1] }, -7.2, 7.2, B, 0, 2, 0.14, ORDER.slab, 0.8, 0.95);   // the underside over the road
+  faces.forEach(F => {
+    const longF = F.name === 'front' || F.name === 'back', bays = longF ? 14 : 4, bw = F.len / bays;
+    if (longF) wash(F, -F.len / 2, F.len / 2, 0, B, 0, washUp(0.5, 6, 0.05), u => Math.abs(u) < 8);   // closed ground floor, open over the road
+    for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH;
+      for (let c = 0; c < bays; c++) {
+        const uc = -F.len / 2 + (c + 0.5) * bw;
+        if (longF && c % 2 === 0) {
+          windowAt(F, uc, y0 + 0.15, 2.6, 2.1, 0.5, 0.36 * P.lit);
+          if ((c / 2 + f) % 2 === 0) glassFront(F, uc - bw / 2 + 0.1, uc + bw / 2 - 0.1, y0, 1.2); else parapet(F, uc - bw / 2 + 0.1, uc + bw / 2 - 0.1, y0, 1.2, 1.0, 0.3);
+        } else windowAt(F, uc, y0 + 0.9, longF ? 1.4 : 1.2, 1.3, 0.2, 0.3 * P.lit);
+      }
+    }
+    frameGrid(F, B, TH0, FH, bays, { sk: 0.4, fk: 0.25, nodes: 0.15, corner0: B });
+    // pebbledash: a rougher, denser wash
+    wash(F, -F.len / 2, F.len / 2, B, TH0, 0, (u, y) => 0.2 + 0.3 * rnd() * Math.exp(-y / 30), longF ? bandSkip(B, FH) : null);
+  });
+  const up = box(8, -1.5, 26, 9);
+  up.forEach(F => {
+    const bays = Math.round(F.len / 3.2), bw = F.len / bays;
+    for (let f = 0; f < N2; f++) for (let c = 0; c < bays; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, TH0 + f * FH + 0.9, 1.4, 1.3, 0.2, 0.32 * P.lit);
+    frameGrid(F, TH0, TH, FH, bays, { sk: 0.5, fk: 0.3, corner0: TH0 });
+    wash(F, -F.len / 2, F.len / 2, TH0, TH, 0, (u, y) => 0.2 + 0.2 * rnd(), bandSkip(TH0, FH));
+  });
+  roofline(faces, TH0 + 0.6); roofline(up, TH + 0.8); mast(14, -1.5, TH, 6);
+  for (let z = -70; z < 70; z += 3) pt(0, 0.03, z, C('dim'), 7, 0.08, ORDER.lamp, MK.dash, [0, 0, 1], 1.4);   // the road, through and under
+  return { beacon: [14, TH + 6.4, -1.5], mid: 0, TH, W };
+};
+
+/* 5. Twin slabs and a core: one concrete stair core between two towers, bridges stepping out to both */
+TYPES.twin = P => {
+  const B = 3.5, N = 16, TH = B + N * FH, coreH = TH + 6;
+  const L = box(-15, 0, 16, 12), R = box(15, 0, 16, 12);
+  [L, R].forEach((faces, side) => faces.forEach(F => {
+    const longF = F.name === 'front' || F.name === 'back', bays = longF ? 5 : 4, bw = F.len / bays;
+    const inner = (side === 0 && F.name === 'right') || (side === 1 && F.name === 'left');
+    for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH;
+      if (F.name === 'front') {
+        for (let c = 0; c < bays; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 0.2, 2.6, 2.0, 0.45, 0.34 * P.lit);
+        rail(F, -F.len / 2 + 0.2, F.len / 2 - 0.2, y0, 0.9); fragH(F, -F.len / 2, F.len / 2, y0, 0.9, 2, 0.1, ORDER.rail, 0.8, 0.8);
+      } else if (longF) for (let c = 0; c < bays; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 0.9, 1.4, 1.2, 0.25, 0.3 * P.lit);
+      else if (!inner) windowAt(F, 0, y0 + 1, 1, 1, 0.2, 0.25 * P.lit);
+    }
+    frameGrid(F, B, TH, FH, bays, { sk: 0.5, fk: 0.35, nodes: longF ? 0.3 : 0 });
+    wash(F, -F.len / 2, F.len / 2, B, TH, 0, washUp(longF ? 0.45 : 0.7, longF ? 13 : 20), longF ? bandSkip(B, FH) : null);
+  }));
+  roofline(L, TH + 0.8); roofline(R, TH + 0.8);
+  const core = box(0, -2, 6, 6);
+  core.forEach(F => {
+    fragV(F, -F.len / 2, 0, coreH, 0.2, 3, 0.14, ORDER.edge, 0.9, 0.85);
+    wash(F, -3, 3, 0, coreH, 0, washUp(0.6, 18, 0.05));
+    if (F.name === 'front' || F.name === 'back') for (let k = 0; k < 26; k++) windowAt(F, [-1.5, 0, 1.5][k % 3], 3 + rnd() * (coreH - 6), 0.25, 1.1, 0.1, 0.6, { col: C('sodium'), b0: 0.2, b1: 0.3 });   // slit windows
+  });
+  roofline(core, coreH);
+  for (let f = 2; f < N; f += 3) {
+    const y = B + f * FH;
+    for (const s of [-1, 1]) {
+      for (const zz of [-3.2, -0.8]) {
+        const G = { c: [0, 0, zz], u: [1, 0, 0], n: [0, 0, 1] };
+        for (let x = 3.3; x < 5.5; x += 0.6) pt(...at(G, s * x, y + 1.1, 0), dim, 2, 0.12, ORDER.slab, MK.dash, [1, 0, 0], 0.55);    // the deck out of the core
+        for (let k = 0; k < 6; k++) pt(...at(G, s * (5.5 + k * 0.28), y + 1.1 - k * 0.24, 0), dim, 2, 0.12, ORDER.slab, MK.dash, [s, -0.85, 0], 0.42);  // and the flight down to the flats
+      }
+      windowAt({ c: [s * 4.4, 0, -0.8], u: [1, 0, 0], n: [0, 0, 1] }, 0, y + 0.2, 2.0, 0.8, 0.1, 0.5, { col: C('deep'), b0: 0.15, b1: 0.2 });
+    }
+  }
+  return { beacon: [0, coreH + 2, -2], mid: 0, TH: coreH, W: 46 };
+};
+
+/* 6. The system-built slabs: a blunt panel grid, tiny repeated windows, a footbridge high between two blocks. The darkest of them */
+TYPES.system = P => {
+  const B = 3, N = 22, TH = B + N * FH, N2 = 18, TH2 = B + N2 * FH;
+  const A = box(-6, 0, 24, 14), Bx = box(19, 6, 14, 12);
+  const doFaces = (faces, n, th) => faces.forEach(F => {
+    const bays = Math.round(F.len / 3), bw = F.len / bays, longF = F.name === 'front' || F.name === 'back';
+    for (let f = 0; f < n; f++) for (let c = 0; c < bays; c++) if (longF || c % 2 === 0)
+      windowAt(F, -F.len / 2 + (c + 0.5) * bw + (c % 2 ? 0.5 : -0.5), B + f * FH + 1.0, 0.9, 1.1, 0.15, 0.22 * P.lit, { b1: 0.5 });
+    frameGrid(F, B, th, FH, bays, { sb: 0.06, sk: 0.7, fb: 0.05, fk: 0.6, nodes: 0.6 });   // every panel joint
+  });
+  doFaces(A, N, TH); doFaces(Bx, N2, TH2);
+  roofline(A, TH + 0.6); roofline(Bx, TH2 + 0.6); plant(-6, 0, 6, 5, TH, 3);
+  const y = B + 3 * FH;
+  for (const zz of [3, 5.4]) for (const yy of [y, y + 2.4]) fragH({ c: [9, 0, zz], u: [1, 0, 0], n: [0, 0, 1] }, -3, 3, yy, 0, 2, 0.12, ORDER.slab, 0.8, 0.9);
+  windowAt({ c: [9, 0, 5.4], u: [1, 0, 0], n: [0, 0, 1] }, 0, y + 0.8, 5.4, 0.9, 0.1, 0.5, { col: C('deep'), b0: 0.12, b1: 0.15 });
+  return { beacon: [-6, TH + 3.4, 0], mid: 3, TH, W: 44 };
+};
+
+/* 7. The long frame block: a concrete grid that is the whole facade, infill panels shading lighter up the storeys,
+   a railed street-in-the-sky every third floor, a brick stair tower with bridges out into the dark */
+TYPES.frame = P => {
+  const W = 64, D = 12, B = 4, N = 8, TH = B + N * FH, faces = box(4, 0, W, D);
+  faces.forEach(F => {
+    const longF = F.name === 'front' || F.name === 'back', nb = longF ? 15 : 3, bw = F.len / nb;
+    if (longF) for (let f = 0; f < N; f++) {
+      const y0 = B + f * FH;
+      for (let c = 0; c < nb; c++) {
+        const uc = -F.len / 2 + (c + 0.5) * bw, g = 0.55 - f * 0.05;
+        for (let i = 0; i < Math.floor((bw - 0.4) / 0.35); i++) for (let j = 0; j < 3; j++) if (bay(i + c * 3, j + f * 3) < g) pt(...at(F, uc - bw / 2 + 0.3 + i * 0.35, y0 + 0.15 + j * 0.3, 0.05), dim, 4, 0.06, ORDER.mass, MK.dot, [0, 0, 0], 0.09);
+        if (F.name === 'front' && rnd() < 0.25) { windowAt(F, uc, y0 + 0.15, bw - 0.8, 2.1, 1.4, 0.4 * P.lit); rail(F, uc - bw / 2 + 0.2, uc + bw / 2 - 0.2, y0, 0.05); }
+        else windowAt(F, uc, y0 + 1.1, bw - 1.2, 1.3, 0.3, 0.3 * P.lit);
+      }
+      if (f % 3 === 1 && F.name === 'front') { rail(F, -F.len / 2, F.len / 2, y0, 1.6, 0.26, 0.9); fragH(F, -F.len / 2, F.len / 2, y0, 1.6, 2, 0.12, ORDER.rail, 0.9, 0.85); }
+    } else wash(F, -F.len / 2, F.len / 2, B, TH, 0, washUp(0.7, 20, 0.05));
+    frameGrid(F, B, TH, FH, nb, { sb: 0.1, sk: 0.75, fb: 0.09, fk: 0.75, nodes: 0.5 });
+  });
+  roofline(faces, TH + 0.5);
+  const tx = 4 - W / 2 - 4, tH = TH + 7, tower = box(tx, -2, 6, 6);
+  tower.forEach(F => {
+    for (let j = 0, y = 0.2; y < tH; y += 0.45, j++) for (let i = 0, u = -2.8 + (j % 2) * 0.3; u < 2.8; u += 0.6, i++) if (bay(i, j) < 0.5 * Math.exp(-y / 30) + 0.08) pt(...at(F, u, y, 0), dim, 4, 0.07, ORDER.mass, MK.dash, F.u, 0.4);   // brick coursing
+    fragV(F, -3, 0, tH, 0.2, 3, 0.14, ORDER.edge, 0.9, 0.85);
+    if (F.name === 'front') windowAt(F, 0, tH - 2.4, 1.6, 1.4, 0.3, 0.9, { col: C('sodium'), b0: 0.25, b1: 0.2 });
+  });
+  roofline(tower, tH);
+  for (let f = 1; f < N; f += 3) { const y = B + f * FH; for (const zz of [-3.2, -0.8]) for (const yy of [y, y + 2.4]) fragH({ c: [tx - 9, 0, zz], u: [1, 0, 0], n: [0, 0, 1] }, -6, 6, yy, 0, 2, 0.1, ORDER.slab, 0.8, 0.6); }
+  return { beacon: [tx, tH + 3, -2], mid: 4, TH, W };
+};
+
+function buildSite(P) {
+const first = home.length / 3;
+const R0 = TYPES[P.type](P), TH = R0.TH;
 
 /* ---------------- survey grid: a sparse lattice of crosses, strongest while the block is forming ---------------- */
 for (let x = -64; x <= 64; x += 8) for (let z = -64; z <= 64; z += 8) for (let y = 0; y <= TH + 24; y += 8) if (rnd() < 0.22) pt(x, y, z, C('dim'), 10, 0.09, ORDER.survey, MK.cross, [0, 0, 0], 0.5);
 
 /* ---------------- sodium lamps: crosses for heads, dithered pools on the ground ---------------- */
-for (const [x, z] of P.lamps) {
+for (const [x, z] of P.lamps || [[-30, 24], [0, 26], [30, 24], [-56, 42], [52, 40], [24, -32]]) {
   const L = { c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] };
   fragV(L, 0, 0, 7.4, 0, 7, 0.06, ORDER.lamp, 0.8, 0.9);
   pt(x, 7.7, z, C('sodium'), 7, 1.0, ORDER.lamp, MK.cross, [0, 0, 0], 0.8);
   pt(x, 7.7, z, C('amber'), 7, 0.6, ORDER.lamp, MK.cell, [0, 0, 0], 0.25);
   for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) { const r2 = (i * i + j * j) * 0.2; if (rnd() < 0.3 * Math.exp(-r2 / 18)) pt(x + i * 0.45 + (rnd() - .5) * 0.4, 0.02, z + j * 0.45 + (rnd() - .5) * 0.4, C('sodium'), 7, 0.1 + rnd() * 0.1, ORDER.lamp, MK.dot, [0, 0, 0], 0.05); }
 }
-for (const a of P.low) lowRise(...a);
+for (const a of P.low || []) lowRise(...a);
 // place the whole estate: rotate, then move to its spot on the walk
 const c = Math.cos(P.rot), sn = Math.sin(P.rot);
 for (let k = first; k < home.length / 3; k++) {
@@ -231,20 +448,22 @@ for (let k = first; k < home.length / 3; k++) {
   const dx = mark[k * 4 + 1], dz = mark[k * 4 + 3]; mark[k * 4 + 1] = c * dx - sn * dz; mark[k * 4 + 3] = sn * dx + c * dz;
 }
 const place = ([x, y, z]) => new THREE.Vector3(c * x - sn * z + P.x, y, sn * x + c * z + P.z);
-return { beacon: place(beacon), mid: place([mid, 0, 0]), TH };
+return { beacon: place(R0.beacon), mid: place([R0.mid, 0, 0]), TH, size: Math.max(TH, R0.W * 0.8), first, last: home.length / 3 };
 }
 
 /* =====================================================================
    THE STATIONS: estates strung along the dial. Moving through the city is moving through the band.
    Stand-in towers for now; each will get its own architecture.
    ===================================================================== */
-const STATIONS = [
-  { f: 89.2, name: 'Placeholder broadcast', site: { TW: 22, TD: 20, FLOORS: 30, svc: false, balc: 0.5, lit: 1.15, rot: 0.5, x: 0, z: 0,
-      lamps: [[-20, 22], [8, 26], [-44, 40], [36, 18], [60, 34]], low: [[-80, -30, 60, 3, true, 0.3], [40, 50, 70, 2, true, 0.25]] } },
-  { f: 94.5, name: 'Placeholder broadcast', site: { TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 430, z: -110,
+const STATIONS = [   // frequencies and names are placeholders until the real station list arrives
+  { f: 88.6, name: 'Placeholder broadcast', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
+  { f: 91.3, name: 'Placeholder broadcast', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
+  { f: 94.5, name: 'Placeholder broadcast', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
       lamps: [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [42, -22], [57, 30]], low: [[-75, -34, 72, 4, true, 0.3], [48, -64, 66, 5, false, 0.28]] } },
-  { f: 101.7, name: 'Placeholder broadcast', site: { TW: 60, TD: 11, FLOORS: 13, svc: false, balc: 0.95, lit: 0.9, rot: 0.25, x: 860, z: 30,
-      lamps: [[-40, 18], [-10, 20], [20, 19], [50, 21], [-70, 40]], low: [[-60, 60, 90, 2, true, 0.26], [70, -50, 50, 3, false, 0.3]] } },
+  { f: 97.2, name: 'Placeholder broadcast', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
+  { f: 99.8, name: 'Placeholder broadcast', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
+  { f: 102.6, name: 'Placeholder broadcast', site: { type: 'system', lit: 0.8, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
+  { f: 105.4, name: 'Placeholder broadcast', site: { type: 'frame', lit: 1, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
 ];
 const NS = STATIONS.length;
 STATIONS.forEach((S, i) => { curTower = i; Object.assign(S, buildSite(S.site)); });
@@ -275,24 +494,22 @@ for (let k = 0; k < 3500; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500;
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
-  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(4).fill(0) }, uCtr: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
+  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(8).fill(0) }, uCtr: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
   uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
-const geo = new THREE.BufferGeometry();
-geo.setAttribute('position', new THREE.Float32BufferAttribute(home, 3));
-geo.setAttribute('aColor', new THREE.Float32BufferAttribute(colr, 3));
-geo.setAttribute('aAttr', new THREE.Float32BufferAttribute(attr, 4));
-geo.setAttribute('aWin', new THREE.Float32BufferAttribute(winId, 1));
-geo.setAttribute('aMark', new THREE.Float32BufferAttribute(mark, 4));
-geo.setAttribute('aX', new THREE.Float32BufferAttribute(extra, 2));
-geo.setAttribute('aTower', new THREE.Float32BufferAttribute(towerIx, 1));
-geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+// one geometry per estate, so only the ones near you on the dial are drawn; one more for the dust and the horizon
+function sliceGeo(a, b) {
+  const g = new THREE.BufferGeometry(), A = (arr, n) => new THREE.Float32BufferAttribute(arr.slice(a * n, b * n), n);
+  g.setAttribute('position', A(home, 3)); g.setAttribute('aColor', A(colr, 3)); g.setAttribute('aAttr', A(attr, 4)); g.setAttribute('aWin', A(winId, 1));
+  g.setAttribute('aMark', A(mark, 4)); g.setAttribute('aX', A(extra, 2)); g.setAttribute('aTower', A(towerIx, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4); return g;
+}
 STATIONS.forEach((S, i) => U.uCtr.value[i].copy(S.mid));
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[4]; uniform vec3 uCtr[4]; uniform vec3 uCam, uFocus;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[8]; uniform vec3 uCtr[8]; uniform vec3 uCam, uFocus;
     attribute float aTower; attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
     varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -402,12 +619,13 @@ const pointsMat = new THREE.ShaderMaterial({
       gl_FragColor = vec4(vC*vA, 1.0);
     }`,
 });
-const points = new THREE.Points(geo, pointsMat); points.frustumCulled = false; scene.add(points);
+const estatePts = STATIONS.map(S => { const p = new THREE.Points(sliceGeo(S.first, S.last), pointsMat); p.frustumCulled = false; scene.add(p); return p; });
+{ const p = new THREE.Points(sliceGeo(STATIONS[NS - 1].last, home.length / 3), pointsMat); p.frustumCulled = false; scene.add(p); }
 
 /* ---------------- the beacon on the service tower: appears first, blinks slowly ---------------- */
 const beaconMat = new THREE.ShaderMaterial({
   uniforms: { uTime: U.uTime, uSig: U.uSig, uPR: U.uPR, uCol: { value: C('beacon') } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uTime, uPR; uniform float uSig[4]; attribute float aTower; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0);
+  vertexShader: `uniform float uTime, uPR; uniform float uSig[8]; attribute float aTower; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0);
     float on = smoothstep(0.06, 0.16, uSig[int(aTower + 0.5)]); float blink = step(0.62, fract(uTime*0.42)); vA = on * mix(0.12, 1.0, blink);
     gl_PointSize = 7.0*uPR; gl_Position = projectionMatrix*mv; }`,
   fragmentShader: `uniform vec3 uCol; uniform float uPR; varying float vA; void main(){ vec2 q = abs(gl_PointCoord - 0.5);
@@ -473,7 +691,10 @@ new ResizeObserver(resize).observe(host); resize();
    ===================================================================== */
 let ac = null, musicG, staticG, analyser, fft, stG = [];
 // each placeholder station gets its own loop: a different tempo, bassline and chord
-const LOOPS = [{ bpm: 172, bass: [0, 3, 0, -2, 0, 3, 5, 7], root: 98 }, { bpm: 168, bass: [0, 0, -2, 3, 0, 0, 5, -2], root: 110 }, { bpm: 160, bass: [0, -5, -2, 0, 3, -2, -5, -7], root: 123 }];
+const LOOPS = [
+  { bpm: 172, bass: [0, 3, 0, -2, 0, 3, 5, 7], root: 98 }, { bpm: 176, bass: [0, 0, 3, 5, 0, 0, -2, -4], root: 104 }, { bpm: 168, bass: [0, 0, -2, 3, 0, 0, 5, -2], root: 110 },
+  { bpm: 164, bass: [0, 5, 3, 0, -2, 0, 3, -5], root: 117 }, { bpm: 170, bass: [0, -2, -4, -2, 0, 3, 0, -5], root: 92 }, { bpm: 160, bass: [0, 0, 0, -5, 0, 0, -7, -5], root: 82 },
+  { bpm: 174, bass: [0, 7, 5, 3, 0, 3, 5, 10], root: 123 }];
 async function renderLoop(sr, V) {
   const bpm = V.bpm, st = 60 / bpm / 4, bars = 8, dur = bars * 16 * st;
   const c = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
@@ -615,7 +836,7 @@ function frame(now) {
     sig[i] += (target - sig[i]) * Math.min(1, freeze != null ? 1 : dt * (target > sig[i] ? 0.45 : 0.8));
     U.uSig.value[i] = sig[i]; amb = Math.max(amb, sig[i]);
   }
-  U.uSig.value[3] = amb;
+  U.uSig.value[NS] = amb;
   U.uSignal.value = amb; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
   dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell;
   listen(dt);
@@ -628,7 +849,8 @@ function frame(now) {
   const gap = nav.u > 0 && nav.u < NS - 1 ? Math.sin(Math.PI * (nav.u - Math.floor(nav.u))) : 0;
   const face = along(nav.u, i => STATIONS[i].site.rot);
   const ang = 0.45 - face + ct * 0.012 + 0.15 * Math.sin(ct * 0.013);
-  const scale = Math.max(0.85, Math.min(1.3, along(nav.u, i => STATIONS[i].TH) / 71.5));   // taller towers, further back
+  const scale = Math.max(0.8, Math.min(1.35, along(nav.u, i => STATIONS[i].size) / 71.5));   // bigger estates, further back
+  estatePts.forEach((p, i) => { p.visible = Math.abs(nav.u - i) < 1.3; });
   const rad = (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 55 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
   const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029) + 10 * gap;
   camera.position.set(fx + Math.sin(ang) * rad, hgt, fz + Math.cos(ang) * rad);
