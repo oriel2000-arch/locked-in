@@ -1,24 +1,26 @@
-// LOCKED IN — signal study. One tower that forms out of noise as the signal rises and dissolves back as it falls.
-// The tower exists only as points: lit windows, slab lines, edges, a stair-core spine and a beacon.
-// Each point has a home in the tower and a drifting place in the noise; signal strength decides, point by point,
-// which one it's nearer. The image is printed through a halftone screen in sodium amber on black.
+// LOCKED IN — signal study. One London tower that forms out of noise as the signal rises and dissolves back as it falls.
+// The tower exists only as marks: dithered window cells, crosses at the structural nodes, broken dashes along the
+// frame, railings, a lit stair seen through a slot. Each mark has a home in the tower and a drifting place in the
+// noise; signal strength decides, mark by mark, which one it's nearer. Darkness moves across the building in large
+// slow patches, so whole sections fall away. The frame is ordered-dithered in sodium on black.
 import * as THREE from 'three';
 import { EffectComposer } from './vendor/three/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/three/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from './vendor/three/jsm/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from './vendor/three/jsm/postprocessing/UnrealBloomPass.js';
 
 THREE.ColorManagement.enabled = true;
 
-/* ---------------- palette (the brief's; amber on black throughout) ---------------- */
-const P = { black: '#0B0C10', slate: '#0F1626', mass: '#1A1712', haze: '#4E3A33', sodium: '#FF922B', amber: '#FFA847', orange: '#FF7A33', red: '#E0473D', pink: '#C44D68', tv: '#BFD6FF', beacon: '#FF3026' };
+/* ---------------- palette: amber on black. deep amber and sodium orange carry the light ---------------- */
+const P = { slate: '#0F1626', haze: '#4E3A33', dim: '#B4581C', sodium: '#FF7A1A', deep: '#C0611C', amber: '#FF9A3A', brown: '#8A4416', red: '#D2402E', pink: '#B8455E', tv: '#4F74C8', beacon: '#FF3026' };
 const C = k => new THREE.Color(P[k]);
 
 let seed = 2211995;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const bay = (i, j) => (BAYER[(i & 3) + (j & 3) * 4] + 0.5) / 16;
 
 /* ---------------- controls (temporary, for development) ---------------- */
-const ctl = { signal: 0, auto: true, density: 1, size: 0.61, eq: 1, camera: 1, abstraction: 0, cell: 2.5, bloom: 0, react: 2.5 };
+const ctl = { signal: 0, auto: true, density: 1, size: 1, eq: 1, camera: 1, neg: 0.56, dither: 0.9, cell: 1.5, react: 2.5 };
 
 /* ---------------- renderer ---------------- */
 const host = document.getElementById('stage');
@@ -28,191 +30,352 @@ renderer.outputEncoding = THREE.LinearEncoding;
 renderer.setClearColor(0x000000, 1);
 host.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.5, 2000);
+const FOV = 42;
+const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 3000);
 
 /* =====================================================================
-   THE TOWER, AS POINTS
-   kind: 0 lit window, 1 unlit window, 2 slab line, 3 column/edge, 4 mass, 5 spine, 6 roof/mast, 7 lamp, 8 low-rise, 9 dust
+   MARKS
+   kind: 0 lit window cell, 1 window trim, 2 slab line, 3 column/edge/node, 4 concrete (dithered wash), 5 stair light,
+         6 roof/mast, 7 lamp, 8 low-rise, 9 dust, 10 survey grid, 11 railing, 12 far city
+   mark: 0 dot, 1 cross, 2 dash (oriented along dir), 3 cell (square), 4 diagonal cross
    ===================================================================== */
-const home = [], colr = [], attr = [], winId = [];   // attr: threshold, phase, kind, brightness; winId: shared by every point of one window
+const MK = { dot: 0, cross: 1, dash: 2, cell: 3, x: 4 };
+const home = [], colr = [], attr = [], winId = [], mark = [], extra = [];
 let curWin = 0;
-const WIN = [C('amber'), C('orange'), C('red'), C('pink'), C('tv')];
-function pt(x, y, z, c, kind, bright, thrLo, thrHi) {
+function pt(x, y, z, c, kind, bright, ord, m = MK.dot, dir = [0, 0, 0], size = 0.2, cell = rnd()) {
   home.push(x, y, z); colr.push(c.r, c.g, c.b);
-  attr.push(thrLo + rnd() * (thrHi - thrLo), rnd() * 6.283, kind, bright); winId.push(kind === 0 ? curWin : rnd());
+  attr.push(ord[0] + rnd() * (ord[1] - ord[0]), rnd() * 6.283, kind, bright);
+  winId.push(kind === 0 ? curWin : rnd()); mark.push(m, dir[0], dir[1], dir[2]); extra.push(cell, size);
 }
-// thresholds set the order of formation: distant warm points and the beacon first, the silhouette last.
-// Dissolution runs in reverse, so edges go first and the last lit windows linger.
-const ORDER = { beacon: [0.08, 0.12], lit: [0.18, 0.55], spine: [0.3, 0.6], lamp: [0.25, 0.6], unlit: [0.45, 0.78], slab: [0.55, 0.85], edge: [0.5, 0.82], mass: [0.7, 0.98], roof: [0.6, 0.9], low: [0.4, 0.85] };
+// formation order: the beacon and the lit flats first, then the stair, the grid; the concrete last.
+// Dissolution runs in reverse, so the frame goes first and a few lit windows linger.
+const ORDER = { beacon: [0.06, 0.1], lit: [0.16, 0.55], stair: [0.22, 0.55], lamp: [0.2, 0.5], far: [0.15, 0.6], survey: [0.1, 0.45], rail: [0.45, 0.8], trim: [0.45, 0.8], slab: [0.5, 0.85], edge: [0.5, 0.85], mass: [0.6, 0.95], roof: [0.55, 0.9], low: [0.35, 0.8] };
+const dim = C('dim');
 
-// a 1960s point block: 20 storeys of flats over a taller ground floor, 24 m by 15 m
-const TW = 24, TD = 15, FLOORS = 20, FH = 2.8, BASE = 4.2, TH = BASE + FLOORS * FH;
-const faces = [
-  { o: [0, 0, TD / 2], u: [1, 0, 0], len: TW, cols: 12 },     // front, towards the camera's start
-  { o: [TW / 2, 0, 0], u: [0, 0, -1], len: TD, cols: 7 },
-  { o: [0, 0, -TD / 2], u: [-1, 0, 0], len: TW, cols: 12 },
-  { o: [-TW / 2, 0, 0], u: [0, 0, 1], len: TD, cols: 7 },
-];
-const amberWhite = new THREE.Color('#FFD6A0'), dim = C('sodium');
-faces.forEach((F, fi) => {
-  const at = (u, y, out = 0) => [F.o[0] + F.u[0] * u + (fi === 1 ? out : fi === 3 ? -out : 0), y, F.o[2] + F.u[2] * u + (fi === 0 ? out : fi === 2 ? -out : 0)];
-  const cw = F.len / F.cols;
-  for (let f = 0; f < FLOORS; f++) for (let c = 0; c < F.cols; c++) {
-    const spine = fi === 0 && c === 5;
-    const u0 = -F.len / 2 + c * cw, y0 = BASE + f * FH;
-    if (spine) {                                   // the stair core: a vertical run of pale light
-      for (let k = 0; k < 26; k++) { const p = at(u0 + 0.3 + rnd() * (cw - 0.6), y0 + 0.4 + rnd() * 2.2); pt(...p, amberWhite, 5, 0.32 + rnd() * 0.12, ...ORDER.spine); }
-      continue;
+/* ---------------- geometry helpers ---------------- */
+// a face of a box: centre at ground, u runs along it, n points out
+function box(cx, cz, w, d) {
+  return [
+    { c: [cx, 0, cz + d / 2], u: [1, 0, 0], n: [0, 0, 1], len: w, name: 'front' },
+    { c: [cx + w / 2, 0, cz], u: [0, 0, -1], n: [1, 0, 0], len: d, name: 'right' },
+    { c: [cx, 0, cz - d / 2], u: [-1, 0, 0], n: [0, 0, -1], len: w, name: 'back' },
+    { c: [cx - w / 2, 0, cz], u: [0, 0, 1], n: [-1, 0, 0], len: d, name: 'left' },
+  ];
+}
+const at = (F, u, y, o = 0) => [F.c[0] + F.u[0] * u + F.n[0] * o, y, F.c[2] + F.u[2] * u + F.n[2] * o];
+// a broken line of dashes: runs of marks with gaps, so the frame reads as fragments of a grid
+function fragH(F, u0, u1, y, o, kind, bright, ord, size = 0.9, keep = 0.62) {
+  let u = u0, on = rnd() < keep;
+  while (u < u1) { const run = 1 + Math.floor(rnd() * 5); for (let k = 0; k < run && u < u1; k++, u += size * 1.15) if (on) pt(...at(F, u + size / 2, y, o), dim, kind, bright * (0.7 + rnd() * 0.6), ord, MK.dash, F.u, size); on = rnd() < keep; }
+}
+function fragV(F, u, y0, y1, o, kind, bright, ord, size = 0.9, keep = 0.6) {
+  let y = y0, on = rnd() < keep;
+  while (y < y1) { const run = 1 + Math.floor(rnd() * 5); for (let k = 0; k < run && y < y1; k++, y += size * 1.15) if (on) pt(...at(F, u, y + size / 2, o), dim, kind, bright * (0.7 + rnd() * 0.6), ord, MK.dash, [0, 1, 0], size); on = rnd() < keep; }
+}
+// light colours for flats: deep amber and sodium orange dominate; red curtains, the odd pink lampshade, a few TVs
+const WIN = [C('deep'), C('sodium'), C('amber'), C('brown'), C('red'), C('pink'), C('tv')];
+function pickCol() { const r = rnd(); return WIN[r < 0.38 ? 0 : r < 0.70 ? 1 : r < 0.76 ? 2 : r < 0.88 ? 3 : r < 0.93 ? 4 : r < 0.95 ? 5 : 6]; }
+// a window: a recessed field of cells, lit by ordered dither (brightness decides how many cells are on)
+function windowAt(F, uc, y0, w, h, recess, pLit, opt = {}) {
+  const lit = rnd() < pLit;
+  const nx = Math.max(2, Math.round(w / 0.2)), ny = Math.max(2, Math.round(h / 0.2));
+  if (lit) {
+    curWin = rnd();
+    const col = opt.col || pickCol();
+    const b = (opt.b0 ?? 0.18) + Math.pow(rnd(), 1.6) * (opt.b1 ?? 0.6);
+    const drawn = rnd() < 0.35, mull = rnd() < 0.55 ? Math.floor(nx / 2) : -1, tran = rnd() < 0.5 ? Math.floor(ny * 0.72) : -1;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      if (i === mull || j === tran) continue;                      // glazing bars: a mullion, a top-hung fanlight
+      const fx = (i + 0.5) / nx;
+      const shape = drawn ? 0.8 : 0.5 + 0.5 * Math.sin(fx * Math.PI);  // open curtains glow in the middle
+      pt(...at(F, uc - w / 2 + (i + 0.5) * w / nx, y0 + (j + 0.5) * h / ny, -recess), col, 0, b * shape, ORDER.lit, MK.cell, [0, 0, 0], 0.2, bay(i, j));
     }
-    const lit = rnd() < 0.36;
-    const wx = u0 + 0.25, ww = cw - 0.5, wy = y0 + 0.85, wh = 1.55;
-    if (lit) {
-      const r = rnd(), ci = r < 0.62 ? 0 : r < 0.80 ? 1 : r < 0.87 ? 2 : r < 0.92 ? 3 : 4;
-      const b = 0.55 + rnd() * 0.75, drawn = rnd() < 0.35; curWin = rnd();
-      for (let i = 0; i < 11; i++) for (let j = 0; j < 8; j++) {
-        const fx = (i + 0.5 + (rnd() - .5) * 0.7) / 11, fy = (j + 0.5 + (rnd() - .5) * 0.7) / 8;
-        // open curtains: brighter in the middle, darker folds at the sides; drawn curtains: even glow
-        const shape = drawn ? 0.85 : 0.55 + 0.45 * Math.sin(fx * Math.PI);
-        pt(...at(wx + fx * ww, wy + fy * wh), WIN[ci], 0, b * shape, ...ORDER.lit);
-      }
-    } else {
-      for (let k = 0; k < 5; k++) pt(...at(wx + rnd() * ww, wy + rnd() * wh), dim, 1, 0.025 + rnd() * 0.02, ...ORDER.unlit);
-    }
+    // a concrete sill catches a little of the light
+    for (let u = -w / 2; u < w / 2; u += 0.7) pt(...at(F, uc + u + 0.35, y0 - 0.08, 0.12), dim, 1, 0.06, ORDER.trim, MK.dash, F.u, 0.6);
+  } else if (rnd() < 0.4) {
+    // dark flats leave only the corners of the opening
+    pt(...at(F, uc - w / 2, y0 + h, -recess * 0.5), dim, 1, 0.05, ORDER.trim, MK.cross, [0, 0, 0], 0.35);
+    pt(...at(F, uc + w / 2, y0 + h, -recess * 0.5), dim, 1, 0.05, ORDER.trim, MK.cross, [0, 0, 0], 0.35);
   }
-  // slab edges at every floor, columns between bays, corners
-  for (let f = 0; f <= FLOORS; f++) for (let u = -F.len / 2; u < F.len / 2; u += 0.32) pt(...at(u + rnd() * 0.1, BASE + f * FH, 0.25), dim, 2, 0.085 + rnd() * 0.04, ...ORDER.slab);
-  for (let c = 0; c <= F.cols; c++) for (let y = BASE; y < TH; y += 0.38) pt(...at(-F.len / 2 + c * cw, y + rnd() * 0.1, 0.2), dim, 3, 0.055 + rnd() * 0.03, ...ORDER.edge);
-  for (let y = 0; y < TH; y += 0.14) pt(...at(-F.len / 2, y, 0.3), dim, 3, 0.16, ...ORDER.edge);
-  for (let k = 0; k < 2200; k++) pt(...at(-F.len / 2 + rnd() * F.len, rnd() * TH), C('haze'), 4, 0.02 + rnd() * 0.02, ...ORDER.mass);
-  // the ground floor: a lit lobby on the front, dark elsewhere
-  if (fi === 0) for (let k = 0; k < 160; k++) pt(...at(-4 + rnd() * 8, 0.4 + rnd() * 2.6), C('amber'), 0, 0.5 + rnd() * 0.3, ...ORDER.lit);
+}
+// concrete as dither: a regular grid of dots, kept where an ordered threshold says the wash of light reaches
+function wash(F, u0, u1, y0, y1, o, f, skip) {
+  for (let i = 0, u = u0; u < u1; u += 0.55, i++) for (let j = 0, y = y0; y < y1; y += 0.55, j++) {
+    if (skip && skip(u, y)) continue;
+    if (bay(i, j) < f(u, y)) pt(...at(F, u, y, o), C('dim'), 4, 0.07, ORDER.mass, MK.dot, [0, 0, 0], 0.09);
+  }
+}
+
+/* =====================================================================
+   THE BLOCK: a 1960s London slab of maisonettes, 24 storeys over an open undercroft,
+   with a detached service tower joined by bridges every third floor
+   ===================================================================== */
+const TW = 30, TD = 12, FLOORS = 24, FH = 2.75, BASE = 5.5, TH = BASE + FLOORS * FH;
+const SX = 24.5, SW = 7, SD = 7, SH = TH + 6;                         // service tower
+const slab = box(0, 0, TW, TD);
+const lampWash = (u, y) => 0.55 * Math.exp(-y / 13) + 0.06;            // sodium from the street, fading up the wall
+
+slab.forEach(F => {
+  const isFront = F.name === 'front', isBack = F.name === 'back', gable = !isFront && !isBack;
+  const bays = isFront || isBack ? 10 : 4, bw = F.len / bays;
+  // the undercroft: pilotis set back under the first floor, a lit entrance on the front
+  if (!gable) for (let c = 0; c <= bays; c += 2) fragV(F, -F.len / 2 + c * bw, 0, BASE, -2.2, 3, 0.09, ORDER.edge, 0.9, 0.75);
+  if (isFront) {
+    curWin = rnd();
+    for (let i = 0; i < 28; i++) for (let j = 0; j < 13; j++) if (bay(i, j) < 0.55) pt(...at(F, -2.8 + i * 0.2, 0.3 + j * 0.2, -2.6), C('amber'), 0, 0.38, ORDER.lit, MK.cell, [0, 0, 0], 0.2, bay(i, j));
+  }
+  for (let f = 0; f < FLOORS; f++) {
+    const y0 = BASE + f * FH;
+    if (isFront) for (let c = 0; c < bays; c++) {
+      const uc = -F.len / 2 + (c + 0.5) * bw, grp = Math.floor(c / 2);
+      // maisonettes: balconies stack on alternate floors, shifted between pairs of bays
+      const balcony = (f + grp) % 2 === 0 && rnd() < 0.88;
+      if (balcony) {
+        windowAt(F, uc, y0 + 0.15, 2.4, 2.1, 0.55, 0.34);            // french window behind the balcony
+        const o = 1.35;
+        fragH(F, uc - bw / 2 + 0.1, uc + bw / 2 - 0.2, y0, o, 2, 0.12, ORDER.rail, 0.7, 0.8);      // balcony slab edge
+        for (let u = uc - bw / 2 + 0.2; u < uc + bw / 2 - 0.1; u += 0.24) if (rnd() < 0.85) pt(...at(F, u, y0 + 0.55, o), dim, 11, 0.07 + rnd() * 0.04, ORDER.rail, MK.dash, [0, 1, 0], 1.0);  // railings
+        for (let k = 0; k < 3; k++) pt(...at(F, uc - bw / 2 + 0.1, y0 + 0.55, o * (k + 0.5) / 3), dim, 11, 0.06, ORDER.rail, MK.dash, F.n, 0.5);
+      } else windowAt(F, uc, y0 + 0.85, 2.2, 1.4, 0.35, 0.3);
+    }
+    if (isBack) {
+      if (f % 3 === 1) for (let c = 0; c < bays; c++) {             // access deck: a long corridor of glazing, dimly lit
+        windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 0.9, 2.8, 1.0, 0.3, 0.62, { col: rnd() < 0.7 ? C('deep') : C('brown'), b0: 0.16, b1: 0.25 });
+      } else for (let c = 0; c < bays; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 1.1, 1.2, 1.0, 0.3, 0.28);
+    }
+    if (F.name === 'left') windowAt(F, 3, y0 + 1.2, 0.6, 0.9, 0.25, 0.25);   // a single stack of bathroom windows
+  }
+  // the frame: floor slabs and fins, broken into fragments, with a cross wherever they meet
+  for (let f = 0; f <= FLOORS; f++) fragH(F, -F.len / 2, F.len / 2, BASE + f * FH, 0.15, 2, gable ? 0.06 : 0.075, ORDER.slab, 0.9, gable ? 0.3 : 0.5);
+  for (let c = 0; c <= bays; c++) fragV(F, -F.len / 2 + c * bw, BASE, TH, 0.2, 3, 0.06, ORDER.edge, 0.9, 0.42);
+  if (!gable) for (let f = 0; f <= FLOORS; f++) for (let c = 0; c <= bays; c++) if (rnd() < 0.5) pt(...at(F, -F.len / 2 + c * bw, BASE + f * FH, 0.25), dim, 3, 0.11, ORDER.edge, MK.cross, [0, 0, 0], 0.6);
+  // the corner: a strong vertical
+  fragV(F, -F.len / 2, 0, TH + 1, 0.3, 3, 0.15, ORDER.edge, 0.9, 0.85);
+  // concrete: the blank gables take the full sodium wash; the long faces only between window rows
+  const skip = gable ? null : (u, y) => { const r = (y - BASE) % FH; return y > BASE && r > 0.7 && r < 2.35 && Math.abs(((u + F.len / 2) % bw) - bw / 2) < bw / 2 - 0.3; };
+  wash(F, -F.len / 2, F.len / 2, BASE, TH, 0, gable ? (u, y) => 0.7 * Math.exp(-y / 20) + 0.05 : lampWash, skip);
 });
-// roof: parapet outline, lift motor room, aerials, the mast
-for (let u = 0; u < 1; u += 0.004) { const a = u * 4; const s = Math.floor(a), t = a - s; const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]];
-  const x = (cs[s][0] + (cs[s + 1][0] - cs[s][0]) * t) * TW / 2, z = (cs[s][1] + (cs[s + 1][1] - cs[s][1]) * t) * TD / 2; pt(x, TH + 0.9, z, dim, 6, 0.06, ...ORDER.roof); }
-for (let k = 0; k < 500; k++) { const x = 2 + (rnd() - .5) * 7, z = -1 + (rnd() - .5) * 5, y = TH + rnd() * 3.4; pt(x, y, z, dim, 6, 0.035, ...ORDER.roof); }
-for (let y = 0; y < 12; y += 0.12) for (const [dx, dz] of [[-.5, -.4], [.5, -.4], [0, .5]]) pt(4 + dx, TH + 3.4 + y, 2 + dz, dim, 6, 0.07, ...ORDER.roof);
-for (let i = 0; i < 5; i++) { const x = -9 + i * 3.5, z = 4 - rnd() * 6; for (let y = 0; y < 3.5; y += 0.15) pt(x, TH + 0.9 + y, z, dim, 6, 0.05, ...ORDER.roof); }
-const BEACON_POS = new THREE.Vector3(4, TH + 15.6, 2);
-// sodium lamps around the base and along a road leading away
-const lamps = [[-20, 22], [6, 26], [30, 20], [-46, 40], [-72, 58], [-98, 76], [24, -26], [52, 30], [78, 40]];
-for (const [x, z] of lamps) {
-  for (let y = 0; y < 7.6; y += 0.22) pt(x, y, z, dim, 7, 0.05, ...ORDER.lamp);
-  for (let k = 0; k < 60; k++) pt(x + (rnd() - .5) * 0.6, 7.7 + (rnd() - .5) * 0.25, z + (rnd() - .5) * 0.3, C('sodium'), 7, 1.6, ...ORDER.lamp);
-  for (let k = 0; k < 900; k++) { const r = Math.sqrt(rnd()) * 9, a = rnd() * 6.283; pt(x + Math.cos(a) * r, 0.02, z + Math.sin(a) * r, C('sodium'), 7, 0.22 * Math.exp(-r * r / 22), ...ORDER.lamp); }
-}
-// a low deck-access block and a terrace roofline, suggested only by their windows
-function lowRise(x0, z0, len, floors, ax, pLit) {
-  for (let f = 0; f < floors; f++) for (let c = 0; c < len / 3; c++) {
-    const u = c * 3, y = 1.2 + f * 2.8;
-    const lit = rnd() < pLit, r = rnd(), ci = r < 0.7 ? 0 : r < 0.9 ? 1 : 2;
-    const n = lit ? 18 : 3, b = lit ? 0.5 + rnd() * 0.5 : 0.025;
-    for (let k = 0; k < n; k++) { const px = ax ? x0 + u + rnd() * 1.8 : x0, pz = ax ? z0 : z0 + u + rnd() * 1.8; pt(px, y + rnd() * 1.3, pz, lit ? WIN[ci] : dim, 8, b, ...ORDER.low); }
-    for (let k = 0; k < 6; k++) { const px = ax ? x0 + u + rnd() * 3 : x0, pz = ax ? z0 : z0 + u + rnd() * 3; pt(px, f * 2.8 + 2.8, pz, dim, 8, 0.04, ...ORDER.low); }
+// roof: broken parapet, lift motor room, TV aerials
+slab.forEach(F => fragH(F, -F.len / 2, F.len / 2, TH + 1, 0, 6, 0.09, ORDER.roof, 0.9, 0.7));
+box(-5, 0, 6, 5).forEach(F => { fragH(F, -F.len / 2, F.len / 2, TH + 3.6, 0, 6, 0.07, ORDER.roof, 0.8, 0.6); fragV(F, -F.len / 2, TH, TH + 3.6, 0, 6, 0.07, ORDER.roof, 0.8, 0.8); });
+for (let i = 0; i < 7; i++) { const x = -12 + i * 4 + rnd() * 2, z = -4 + rnd() * 8, hh = 1.5 + rnd() * 2;
+  fragV({ c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] }, 0, TH, TH + hh, 0, 6, 0.08, ORDER.roof, 0.6, 1);
+  pt(x, TH + hh, z, dim, 6, 0.1, ORDER.roof, MK.cross, [0, 0, 0], 0.9); }
+
+/* ---------------- the service tower: stairs seen through a full-height slot, a plant room head ---------------- */
+const svc = box(SX, 0, SW, SD);
+svc.forEach(F => {
+  fragV(F, -F.len / 2, 0, SH - 4, 0.2, 3, 0.14, ORDER.edge, 0.9, 0.8);
+  wash(F, -F.len / 2, F.len / 2, 0, SH - 4, 0, (u, y) => 0.6 * Math.exp(-y / 18) + 0.05, F.name === 'front' ? (u) => Math.abs(u) < 1.2 : null);
+  if (F.name === 'front') {
+    for (const u of [-1.05, 1.05]) fragV(F, u, 1, SH - 5, 0.1, 3, 0.12, ORDER.edge, 0.9, 0.85);
+    // the stair: a flight up to each half-landing and back, a zigzag of light; some landings' lamps are out
+    for (let f = 0; f < FLOORS + 1; f++) for (let half = 0; half < 2; half++) {
+      const yb = BASE + f * FH + half * FH / 2, on = rnd() < 0.72, br = on ? 0.22 + rnd() * 0.3 : 0.02;
+      const col = rnd() < 0.8 ? C('sodium') : C('amber');
+      for (let k = 0; k <= 14; k++) { const t = k / 14, u = (half ? 0.8 - 1.6 * t : -0.8 + 1.6 * t); pt(...at(F, u, yb + t * FH / 2, -1.2), col, 5, br, ORDER.stair, MK.cell, [0, 0, 0], 0.16); }
+      for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) if (on && bay(i, j) < 0.7) pt(...at(F, -0.8 + i * 0.2, yb + FH / 2 + 0.1 + j * 0.2, -0.8), col, 5, br * 0.8, ORDER.stair, MK.cell, [0, 0, 0], 0.2);
+    }
   }
+});
+box(SX, 0, SW + 2.4, SD + 2.4).forEach(F => {                       // the head is wider than the shaft
+  for (const y of [SH - 4, SH]) fragH(F, -F.len / 2, F.len / 2, y, 0, 6, 0.11, ORDER.roof, 0.9, 0.8);
+  if (F.name === 'front' || F.name === 'left') windowAt(F, -1.5, SH - 2.8, 3.2, 0.5, 0.2, 0.8, { col: C('deep'), b0: 0.2, b1: 0.2 });
+});
+for (let y = SH; y < SH + 7; y += 1.0) pt(SX, y + 0.5, 0, dim, 6, 0.1, ORDER.roof, MK.dash, [0, 1, 0], 0.9);
+const BEACON_POS = new THREE.Vector3(SX, SH + 7.4, 0);
+// bridges to the slab every third floor
+for (let f = 1; f < FLOORS; f += 3) {
+  const y = BASE + f * FH, Fb = { c: [(TW / 2 + SX - SW / 2) / 2, 0, 1.3], u: [1, 0, 0], n: [0, 0, 1] }, len = SX - SW / 2 - TW / 2;
+  for (const yy of [y, y + 2.5]) fragH(Fb, -len / 2, len / 2, yy, 0, 2, 0.12, ORDER.slab, 0.8, 0.85);
+  windowAt(Fb, 0, y + 0.8, len - 0.6, 1.0, 0.1, 0.55, { col: C('deep'), b0: 0.15, b1: 0.2 });
 }
-lowRise(-70, -30, 72, 4, true, 0.34);
-lowRise(46, -60, 66, 5, false, 0.3);
-lowRise(-120, 70, 90, 2, true, 0.28);
-const TOWER_COUNT = home.length / 3;
 
-// dust: the noise the world forms from. Always drifting, at different depths and speeds.
-for (let k = 0; k < 90000; k++) { winId.push(rnd()); home.push(0, 0, 0); colr.push(...(rnd() < 0.9 ? [C('sodium').r, C('sodium').g, C('sodium').b] : [C('haze').r * 2, C('haze').g * 2, C('haze').b * 2])); attr.push(2, rnd() * 6.283, 9, 0.03 + rnd() * rnd() * 0.25); }
+/* ---------------- survey grid: a sparse lattice of crosses, strongest while the block is forming ---------------- */
+for (let x = -64; x <= 64; x += 8) for (let z = -64; z <= 64; z += 8) for (let y = 0; y <= 96; y += 8) if (rnd() < 0.22) pt(x, y, z, C('dim'), 10, 0.09, ORDER.survey, MK.cross, [0, 0, 0], 0.5);
 
-/* ---------------- the point material: formation, drift, audio ---------------- */
+/* ---------------- sodium lamps: crosses for heads, dithered pools on the ground ---------------- */
+const lamps = [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [-100, 78], [42, -22], [57, 30], [82, 42]];
+for (const [x, z] of lamps) {
+  const L = { c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] };
+  fragV(L, 0, 0, 7.4, 0, 7, 0.06, ORDER.lamp, 0.8, 0.9);
+  pt(x, 7.7, z, C('sodium'), 7, 1.0, ORDER.lamp, MK.cross, [0, 0, 0], 0.8);
+  pt(x, 7.7, z, C('amber'), 7, 0.6, ORDER.lamp, MK.cell, [0, 0, 0], 0.25);
+  for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) { const r2 = (i * i + j * j) * 0.2; if (rnd() < 0.3 * Math.exp(-r2 / 18)) pt(x + i * 0.45 + (rnd() - .5) * 0.4, 0.02, z + j * 0.45 + (rnd() - .5) * 0.4, C('sodium'), 7, 0.1 + rnd() * 0.1, ORDER.lamp, MK.dot, [0, 0, 0], 0.05); }
+}
+/* ---------------- low-rise: a deck-access block and a terrace, suggested by windows and a broken roofline ---------------- */
+function lowRise(x0, z0, len, floors, ax, pLit) {
+  const F = ax ? { c: [x0 + len / 2, 0, z0], u: [1, 0, 0], n: [0, 0, 1] } : { c: [x0, 0, z0 + len / 2], u: [0, 0, 1], n: [1, 0, 0] };
+  for (let f = 0; f < floors; f++) for (let c = 0; c < len / 3.2; c++) {
+    const u = -len / 2 + c * 3.2 + 1.6, y = 1.0 + f * 2.8;
+    if (rnd() < pLit) { curWin = rnd(); const col = pickCol(), b = 0.1 + Math.pow(rnd(), 1.5) * 0.3;
+      for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) if (i !== 4 && j !== 4 && bay(i, j) < 0.25 + b * 1.2) pt(...at(F, u - 0.8 + i * 0.2, y + j * 0.2, 0), col, 8, b, ORDER.low, MK.cell, [0, 0, 0], 0.2, bay(i, j)); }
+  }
+  fragH(F, -len / 2, len / 2, floors * 2.8 + 0.6, 0, 8, 0.07, ORDER.low, 0.9, 0.55);
+}
+lowRise(-75, -34, 72, 4, true, 0.3);
+lowRise(48, -64, 66, 5, false, 0.28);
+lowRise(-130, 74, 90, 2, true, 0.26);
+
+/* ---------------- far city: other estates on the horizon, a few lit windows each, two red aircraft lights ---------------- */
+for (let k = 0; k < 18; k++) {
+  const a = rnd() * 6.283, r = 260 + rnd() * 380, cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+  const w = 12 + rnd() * 30, hgt = 18 + Math.pow(rnd(), 1.3) * 85, nrm = [-Math.cos(a), 0, -Math.sin(a)], u = [-nrm[2], 0, nrm[0]];
+  const F = { c: [cx, 0, cz], u, n: nrm };
+  for (let y = 3; y < hgt; y += 2.8) for (let x = -w / 2; x < w / 2; x += 3) if (rnd() < 0.2) {
+    const col = pickCol(), b = 0.2 + rnd() * 0.45; for (let i = 0; i < 3; i++) pt(...at(F, x + i * 0.6, y, 0), col, 12, b, ORDER.far, MK.dot, [0, 0, 0], 0.05);
+  }
+  for (let x = -w / 2; x < w / 2; x += 1.1) if (rnd() < 0.3) pt(...at(F, x, hgt, 0), dim, 12, 0.08, ORDER.far, MK.dot, [0, 0, 0], 0.05);
+  if (hgt > 70) pt(...at(F, 0, hgt + 3, 0), C('beacon'), 12, 0.9, ORDER.far, MK.cell, [0, 0, 0], 0.6);
+}
+
+/* ---------------- dust in three depths: near, among the blocks, far. Each drifts at its own speed ---------------- */
+const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.4;
+function dust(x, y, z, layer, b, m, size) { home.push(x, y, z); const c = rnd() < 0.88 ? C('sodium') : C('haze').multiplyScalar(2); colr.push(c.r, c.g, c.b); attr.push(layer, rnd() * 6.283, 9, b); winId.push(rnd()); mark.push(m, 0, 0, 0); extra.push(rnd(), size); }
+// near: a loose ring that the camera passes through, crosses and dots close enough to slide past
+for (let k = 0; k < 2600; k++) { const a = rnd() * 6.283, r = 100 + rnd() * 95; dust(Math.cos(a) * r, 1 + Math.pow(rnd(), 1.4) * 70, Math.sin(a) * r, 0, 0.06 + rnd() * 0.16, ...(rnd() < 0.4 ? [MK.cross, 0.3] : [MK.dot, 0.025])); }
+// among the blocks: clouds and thin horizontal strata, with clear dark between them
+const clouds = Array.from({ length: 16 }, () => ({ x: (rnd() - .5) * 230, y: 6 + rnd() * 72, z: (rnd() - .5) * 230, sx: 10 + rnd() * 24, sy: 3 + rnd() * 9, sz: 10 + rnd() * 24 }));
+for (let k = 0; k < 42000; k++) {
+  if (rnd() < 0.88) { const c = clouds[Math.floor(rnd() * clouds.length)]; dust(c.x + gauss() * c.sx, Math.max(0.3, c.y + gauss() * c.sy), c.z + gauss() * c.sz, 1, 0.03 + rnd() * rnd() * 0.22, MK.dot, 0.05); }
+  else { const yy = [3, 17, 43][Math.floor(rnd() * 3)], a = rnd() * 6.283, r = Math.sqrt(rnd()) * 200; dust(Math.cos(a) * r, yy + gauss() * 1.4, Math.sin(a) * r, 1, 0.015 + rnd() * 0.05, MK.dot, 0.05); }
+}
+// far: a faint shell low on the horizon, almost still
+for (let k = 0; k < 12000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
+
+/* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
-  uTime: { value: 0 }, uSignal: { value: 0 }, uDensity: { value: 1 }, uScale: { value: 1 },
-  uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 },
-  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 }, uSize: { value: 0.5 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
+  uTime: { value: 0 }, uSignal: { value: 0 }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
+  uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
+  uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute(home, 3));
 geo.setAttribute('aColor', new THREE.Float32BufferAttribute(colr, 3));
 geo.setAttribute('aAttr', new THREE.Float32BufferAttribute(attr, 4));
 geo.setAttribute('aWin', new THREE.Float32BufferAttribute(winId, 1));
+geo.setAttribute('aMark', new THREE.Float32BufferAttribute(mark, 4));
+geo.setAttribute('aX', new THREE.Float32BufferAttribute(extra, 2));
 geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform vec3 uCam;
-    attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin;
-    varying vec3 vC; varying float vA; varying float vG;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16];
+    attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
+    varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
     vec3 h3(float n){ return vec3(h(n), h(n+17.31), h(n+43.7)); }
-    // slow, layered drift: each point wanders through the dark at its own pace
+    float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0 - 2.0*f); float n = i.x + i.y*57.0 + i.z*113.0;
+      return mix(mix(mix(h(n), h(n+1.0), f.x), mix(h(n+57.0), h(n+58.0), f.x), f.y),
+                 mix(mix(h(n+113.0), h(n+114.0), f.x), mix(h(n+170.0), h(n+171.0), f.x), f.y), f.z); }
     vec3 drift(vec3 p, float ph, float t){
       float s = 0.5 + h(ph*3.1);
       return vec3(sin(t*0.031*s + ph + p.z*0.02) + 0.5*sin(t*0.077*s + ph*2.3),
                   0.6*sin(t*0.023*s + ph*1.7 + p.x*0.015) + 0.25*sin(t*0.061 + ph),
-                  cos(t*0.027*s + ph*0.7 + p.x*0.02) + 0.5*cos(t*0.069*s + ph*3.1)) * (7.0 + 9.0*s);
+                  cos(t*0.027*s + ph*0.7 + p.x*0.02) + 0.5*cos(t*0.069*s + ph*3.1));
     }
+    // unformed marks wait in clouds, not evenly through the dark
+    vec3 cloud(float id){
+      float c = floor(h(id*0.37)*14.0);
+      vec3 ctr = (h3(c*7.13 + 1.0) - 0.5)*vec3(220.0, 0.0, 220.0); ctr.y = 8.0 + h(c*3.3)*70.0;
+      vec3 g = h3(id) + h3(id + 3.1) + h3(id + 6.7) - 1.5;
+      return ctr + g*vec3(30.0, 12.0, 30.0)*(0.6 + h(c*1.9));
+    }
+    vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c*p.x - s*p.z, p.y, s*p.x + c*p.z); }
     void main(){
       float thr = aAttr.x, ph = aAttr.y, kind = aAttr.z, bright = aAttr.w;
-      float id = ph*1000.0 + thr*97.0;
+      float id = ph*1000.0 + thr*97.0 + aX.x*13.0;
       if (h(id*1.3) > uDensity) { gl_Position = vec4(2.0,2.0,2.0,1.0); gl_PointSize = 0.0; return; }
-      // where this point lives in the noise: a wide volume around the tower, drifting
-      vec3 base = (h3(id) - 0.5) * vec3(260.0, 0.0, 260.0); base.y = pow(h(id+5.0), 1.6) * 110.0;
-      vec3 noiseP = base + drift(base, ph, uTime);
-      float e = 0.0;
-      if (kind < 8.5) {
-        // signal breathes a little at each point, so the edge of formation shimmers instead of marching
+      vec3 homeP = position; vec3 p; float e = 0.0; float b = bright;
+      bool isDust = kind > 8.5 && kind < 9.5;
+      if (isDust) {
+        // three depths, three speeds: the near layer slides past, the far layer barely moves
+        float spd = thr < 0.5 ? 2.0 : thr < 1.5 ? 1.0 : 0.25;
+        float amp = thr < 0.5 ? 5.0 : thr < 1.5 ? 8.0 : 3.0;
+        float rot = thr < 0.5 ? -0.009 : thr < 1.5 ? 0.0035 : 0.0004;
+        p = rotY(homeP, uTime*rot) + drift(homeP, ph, uTime*spd)*amp;
+        b *= 0.55 + 0.45*sin(uTime*(0.3 + h(id)*0.8) + ph) + uHigh*uReact*1.2*step(0.93, h(id*7.0));
+      } else {
         float s = uSignal + 0.035*sin(uTime*0.4 + ph) + 0.02*sin(uTime*1.3 + ph*2.0);
-        float th = thr*0.7; e = smoothstep(th, th + 0.3, s);             // a wide band: windows arrive gradually, all home by full signal
-        e = e*e*(3.0 - 2.0*e);
-      }
-      vec3 homeP = position;
-      // half-formed points sit on a coarse lattice first: the grid arrives before the detail
-      vec3 lattice = floor(homeP/1.4 + 0.5)*1.4;
-      vec3 target = mix(lattice, homeP, smoothstep(0.55, 1.0, e));
-      // midrange keeps the formed tower faintly alive; nothing is perfectly still
-      target += (h3(id + floor(uTime*2.0)) - 0.5) * uMid * uReact * 0.22 * step(kind, 5.5) + (h3(id) - 0.5) * 0.06;
-      // the journey from noise to home bends, so points swirl into place rather than sliding
-      vec3 swirl = normalize(h3(id+9.0) - 0.5) * 12.0 * sin(e*3.14159);
-      vec3 p = mix(noiseP, target, e) + swirl * (1.0 - e*e);
-      float b = bright;
-      if (kind > 8.5) { b *= 0.6 + 0.4*sin(uTime*(0.3 + h(id)*0.8) + ph) + uHigh*uReact*1.4*step(0.92, h(id*7.0)); }
-      else b *= mix(0.12, 1.0, e);                                    // unformed points are just dim warm dust
-      if (kind < 0.5 && aColor.b > aColor.r) {
-        float ft = uTime*(6.0 + 5.0*h(aWin*3.7)) + aWin*40.0;
-        b *= 0.7 + 0.2*sin(ft) + 0.15*sin(ft*2.3 + 1.0) + 0.25*step(0.86, h(floor(uTime*3.0) + aWin*17.0));
+        float th = thr*0.7; e = smoothstep(th, th + 0.3, s); e = e*e*(3.0 - 2.0*e);
+        vec3 lattice = floor(homeP/1.4 + 0.5)*1.4;                       // the coarse grid arrives before the detail
+        vec3 target = mix(lattice, homeP, smoothstep(0.55, 1.0, e));
+        target += (h3(id + floor(uTime*2.0)) - 0.5) * uMid * uReact * 0.12 * step(kind, 5.5);
+        vec3 noiseP = kind > 11.5 ? homeP + (h3(id) - 0.5)*60.0 + drift(homeP, ph, uTime)*6.0
+                                  : cloud(id) + drift(homeP, ph, uTime)*10.0;
+        vec3 swirl = normalize(h3(id + 9.0) - 0.5) * 12.0 * sin(e*3.14159);
+        p = mix(noiseP, target, e) + swirl*(1.0 - e*e);
+        b *= mix(0.08, 1.0, e);
+        // darkness: large slow patches that take whole sections of the building away; lit flats hold on longer
+        float n = vn(homeP*0.055 + vec3(0.0, uTime*0.004, uTime*0.006))*0.72 + vn(homeP*0.17 + 11.0)*0.28;
+        float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.62 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
+        b *= mix(1.0, smoothstep(lim - 0.06, lim + 0.06, n), e);
+        if (kind > 9.5 && kind < 10.5) b *= mix(1.0, 0.3, smoothstep(0.75, 1.0, uSignal));   // the survey grid steps back once the block is whole
+        if (kind > 11.5) b *= 2.4;
       }
       if (kind < 0.5) {
-        b *= 1.0 + uBass*uReact*0.15;                                 // every lit window breathes with the bass
+        float l = b;
+        if (aColor.b > aColor.r) {                                       // a television: its own restless light
+          float ft = uTime*(6.0 + 5.0*h(aWin*3.7)) + aWin*40.0;
+          l *= 0.7 + 0.2*sin(ft) + 0.15*sin(ft*2.3 + 1.0) + 0.25*step(0.86, h(floor(uTime*3.0) + aWin*17.0));
+        }
+        l *= 1.0 + uBass*uReact*0.15;
         float formed = smoothstep(0.85, 1.0, e);
         float g = h(aWin*91.7), amt = 0.25 + 0.35*h(aWin*13.1);
         // the tower as the station's meter: floors map to frequencies, bass at the bottom, highs at the top
-        float band = clamp((position.y - ${BASE.toFixed(1)}) / ${(FLOORS * FH).toFixed(1)}, 0.0, 1.0) * 15.0 + (h(aWin*7.7) - 0.5) * 2.5;
+        float band = clamp((position.y - ${BASE.toFixed(2)}) / ${(FLOORS * FH).toFixed(2)}, 0.0, 1.0) * 15.0 + (h(aWin*7.7) - 0.5) * 2.5;
         int bi = int(clamp(floor(band + 0.5), 0.0, 15.0));
-        float lvl = uEq[bi];
-        float follows = step(h(aWin*29.3), 0.35 + 0.5*uEqAmt);        // how many windows join the meter
-        b *= mix(1.0, 0.5 + 1.35*lvl, follows * uEqAmt * min(uReact, 1.5) * formed * uAudio);   // only once the broadcast is playing
-        if (g < 0.26) b *= 1.0 + uKick*uReact*amt*1.4*formed;          // and some flats still jump with the kick
-        else if (g < 0.36) b *= 1.0 + uSnare*uReact*amt*1.1*formed;
+        float follows = step(h(aWin*29.3), 0.35 + 0.5*uEqAmt);
+        l *= mix(1.0, 0.45 + 1.4*uEq[bi], follows * uEqAmt * min(uReact, 1.5) * formed * uAudio);
+        if (g < 0.26) l *= 1.0 + uKick*uReact*amt*1.4*formed;
+        else if (g < 0.36) l *= 1.0 + uSnare*uReact*amt*1.1*formed;
+        // ordered dither: the light level decides how many of the window's cells are on
+        float vis = mix(1.0, step(aX.x, clamp(l*1.25, 0.0, 1.0)), smoothstep(0.5, 0.9, e));
+        b = (0.35 + 0.5*min(l, 1.4)) * vis * mix(0.3, 1.0, e);
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      float d = -mv.z;
-      b *= exp(-d*0.0042);                                           // distance dissolves into the dark
-      vC = aColor; vA = b;
-      float sz = kind < 0.5 ? 1.9 : kind < 1.5 ? 1.2 : kind == 7.0 && bright > 1.0 ? 2.6 : kind > 8.5 ? 1.1 : 1.15;
-      // selective glow: only lit windows and lamp heads carry a soft halo, built into the point itself
-      vG = (kind < 0.5 || (kind == 7.0 && bright > 1.0)) ? uGlow * e : 0.0;
-      gl_PointSize = clamp(sz * uScale * uSize * 220.0 / d, 0.8, 7.0) * (1.0 + 1.6*vG);
-      gl_Position = projectionMatrix * mv;
+      float d = max(-mv.z, 0.1);
+      b *= exp(-d*0.0028);
+      if (isDust) b *= smoothstep(3.0, 14.0, d);                          // nothing pops right in front of the lens
+      // the mark: noise is dots; a formed point takes its own shape
+      float fm = isDust ? 1.0 : smoothstep(0.6, 0.95, e);
+      float mk = fm > 0.5 ? aMark.x : 0.0;
+      float px = aX.y * uSize * uProj / d;
+      float minPx = mk < 0.5 ? uPR : mk > 2.5 && mk < 3.5 ? uPR*1.5 : uPR*3.0;
+      float sizePx = clamp(mix(uPR*(1.0 + h(id*3.3)), max(px, minPx), fm), uPR*0.9, 11.0*uPR);
+      vec4 c0 = projectionMatrix * mv;
+      vec4 c1 = projectionMatrix * modelViewMatrix * vec4(p + aMark.yzw, 1.0);
+      vec2 sd = (c1.xy/c1.w - c0.xy/c0.w) * vec2(uAspect, 1.0);
+      vDir = length(sd) > 1e-6 ? normalize(sd) : vec2(1.0, 0.0);
+      vC = aColor; vA = b; vM = mk; vPx = 1.0/sizePx;
+      gl_PointSize = sizePx;
+      gl_Position = c0;
     }`,
-  fragmentShader: `varying vec3 vC; varying float vA; varying float vG;
-    void main(){ float r = length(gl_PointCoord - 0.5)*2.0; float k = 1.0/(1.0 + 1.6*vG);
-      float a = smoothstep(k, k*0.15, r) + vG*0.22*exp(-r*r*5.0)*(1.0 - smoothstep(0.8,1.0,r));
-      gl_FragColor = vec4(vC*vA*a, 1.0); }`,
+  fragmentShader: `uniform float uPR; varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
+    void main(){
+      vec2 q = gl_PointCoord - 0.5; q.y = -q.y;
+      float t = 0.5*uPR*vPx + 0.001;                                    // a line one screen pixel wide
+      bool on;
+      if (vM < 0.5) on = vPx < 0.3 ? length(q) < 0.5 : true;            // dot
+      else if (vM < 1.5) on = abs(q.x) <= t || abs(q.y) <= t;           // cross
+      else if (vM < 2.5) { float r = dot(q, vec2(-vDir.y, vDir.x)); on = abs(r) <= t && abs(dot(q, vDir)) < 0.5; }   // dash
+      else if (vM < 3.5) { float g = vPx > 0.34 ? 0.0 : vPx*0.5; on = max(abs(q.x), abs(q.y)) < 0.5 - g; }      // cell
+      else on = abs(abs(q.x) - abs(q.y)) <= t*1.4;                      // diagonal cross
+      if (!on) discard;
+      gl_FragColor = vec4(vC*vA, 1.0);
+    }`,
 });
 const points = new THREE.Points(geo, pointsMat); points.frustumCulled = false; scene.add(points);
 
-/* ---------------- the beacon: appears first, blinks slowly ---------------- */
+/* ---------------- the beacon on the service tower: appears first, blinks slowly ---------------- */
 const beaconMat = new THREE.ShaderMaterial({
-  uniforms: { uTime: U.uTime, uSignal: U.uSignal, uCol: { value: C('beacon') } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uTime, uSignal; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0);
-    float on = smoothstep(0.06, 0.16, uSignal); float blink = step(0.62, fract(uTime*0.42)) ; vA = on * mix(0.15, 1.0, blink);
-    gl_PointSize = clamp(1400.0/(-mv.z), 3.0, 22.0); gl_Position = projectionMatrix*mv; }`,
-  fragmentShader: `uniform vec3 uCol; varying float vA; void main(){ float r = length(gl_PointCoord-0.5); float a = smoothstep(0.5,0.0,r); a*=a; gl_FragColor = vec4(uCol*3.0*a*vA, 1.0); }`,
+  uniforms: { uTime: U.uTime, uSignal: U.uSignal, uPR: U.uPR, uCol: { value: C('beacon') } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `uniform float uTime, uSignal, uPR; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0);
+    float on = smoothstep(0.06, 0.16, uSignal); float blink = step(0.62, fract(uTime*0.42)); vA = on * mix(0.12, 1.0, blink);
+    gl_PointSize = 7.0*uPR; gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `uniform vec3 uCol; uniform float uPR; varying float vA; void main(){ vec2 q = abs(gl_PointCoord - 0.5);
+    float core = step(max(q.x, q.y), 0.22); float arm = step(min(q.x, q.y), 0.08);
+    gl_FragColor = vec4(uCol*vA*(core*1.6 + arm*0.5), 1.0); }`,
 });
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([BEACON_POS.x, BEACON_POS.y, BEACON_POS.z], 3)); const b = new THREE.Points(g, beaconMat); b.frustumCulled = false; scene.add(b); }
 
@@ -223,64 +386,47 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateri
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }`,
   fragmentShader: `uniform float uSignal, uTime; uniform vec3 uHaze, uSod, uSlate; varying vec2 vUv;
     void main(){ float y = vUv.y; float s = smoothstep(0.0, 1.0, uSignal);
-      vec3 c = uSlate*0.25*(0.4 + 0.6*y);
-      float low = exp(-pow((y - 0.28)/0.22, 2.0));                    // haze band sitting low in the frame
-      c += (uHaze*0.18 + uSod*0.035) * low * (0.25 + 0.75*s);
-      c += uSod * 0.025 * exp(-pow((y-0.25)/0.08,2.0)) * s * (0.85 + 0.15*sin(uTime*0.11));
+      vec3 c = uSlate*0.07*(0.3 + 0.7*y);
+      float low = exp(-pow((y - 0.24)/0.13, 2.0));
+      c += (uHaze*0.02 + uSod*0.004) * low * (0.15 + 0.85*s);
+      c += uSod * 0.005 * exp(-pow((y - 0.18)/0.07, 2.0)) * s * (0.85 + 0.15*sin(uTime*0.11));
       gl_FragColor = vec4(c, 1.0); }`,
 }));
 sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
 
 /* =====================================================================
-   PRINT: bloom in HDR, then everything through a halftone screen in sodium amber
+   PRINT: tone, then ordered dither. Light is quantised to a few levels and the steps are broken up
+   by a Bayer pattern, so haze becomes a fine checker of pixels and the marks stay crisp.
    ===================================================================== */
-const Halftone = {
-  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCell: { value: 4.5 }, uAbs: { value: 0.88 }, uTime: { value: 0 },
-    uA: { value: C('haze') }, uB: { value: C('sodium') }, uC: { value: C('amber') }, uSignal: U.uSignal },
+const Dither = {
+  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCell: { value: 1.5 }, uAmt: { value: 0.9 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uCell, uAbs, uTime, uSignal; uniform vec3 uA, uB, uC; varying vec2 vUv;
-    float bayer4(vec2 p){ int x = int(mod(p.x,4.0)), y = int(mod(p.y,4.0)); int i = x + y*4;
-      float m[16]; m[0]=0.;m[1]=8.;m[2]=2.;m[3]=10.;m[4]=12.;m[5]=4.;m[6]=14.;m[7]=6.;m[8]=3.;m[9]=11.;m[10]=1.;m[11]=9.;m[12]=15.;m[13]=7.;m[14]=13.;m[15]=5.;
-      for (int k=0;k<16;k++) if (k==i) return (m[k]+0.5)/16.0; return 0.5; }
-    // sodium ramp: black, brown haze, sodium, amber, warm white at the very top
-    vec3 ramp(float l){ vec3 c = mix(vec3(0.0), uA*0.6, smoothstep(0.0, 0.18, l)); c = mix(c, uB, smoothstep(0.12, 0.55, l)); c = mix(c, uC, smoothstep(0.45, 0.85, l)); c = mix(c, vec3(1.0,0.9,0.75), smoothstep(0.85, 1.0, l)); return c; }
-    vec3 tone(vec3 c){ return 1.0 - exp(-c*1.6); }
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uCell, uAmt; varying vec2 vUv;
+    float b2(vec2 a){ a = floor(a); return fract(dot(a, vec2(0.5, a.y*0.75))); }
+    float b4(vec2 a){ return b2(0.5*a)*0.25 + b2(a); }
+    float b8(vec2 a){ return b4(0.5*a)*0.25 + b2(a); }
+    vec3 tone(vec3 c){ return 1.0 - exp(-c*1.5); }
     void main(){
-      vec2 px = vUv * uRes;
-      vec3 src = tone(texture2D(tDiffuse, vUv).rgb);
-      float lum = max(max(src.r, src.g), src.b);
-      // keep a little of the source hue so red curtains and the odd TV still read, inside the amber
-      float sat = (max(src.r, max(src.g, src.b)) - min(src.r, min(src.g, src.b))) / max(lum, 1e-3);
-      vec3 hue = src / max(lum, 1e-3);
-      vec3 sm = ramp(lum);
-      sm = mix(sm, hue*lum*1.1, clamp((hue.b - hue.g*0.7) * 1.5, 0.0, 0.8) + clamp((hue.r - hue.g - 0.35)*1.2, 0.0, 0.45));
-      // halftone: a rotated grid of dots whose size follows brightness
-      float ang = 0.5236; mat2 R = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
-      vec2 q = R * px; vec2 cell = floor(q / uCell); vec2 cq = (cell + 0.5) * uCell;
-      vec2 cuv = (transpose(R) * cq) / uRes;
-      vec3 cs = tone(texture2D(tDiffuse, cuv).rgb); float cl = max(max(cs.r, cs.g), cs.b);
-      float rad = uCell * 0.62 * sqrt(clamp(cl, 0.0, 1.0));
-      float dd = smoothstep(rad + 0.6, rad - 0.6, length(q - cq));
-      vec3 ccol = ramp(cl); vec3 chue = cs / max(cl, 1e-3);
-      ccol = mix(ccol, chue*cl*1.1, clamp((chue.b - chue.g*0.7) * 1.5, 0.0, 0.8) + clamp((chue.r - chue.g - 0.35)*1.2, 0.0, 0.45));
-      vec3 ht = ccol * dd * 1.08;
-      // the faintest light becomes ordered dither: a fine scatter of single pixels, like grain in the dark
-      float dith = step(bayer4(px + floor(uTime*0.5)), lum*7.0) * step(lum, 0.12);
-      ht = max(ht, ramp(0.16) * dith * 0.55);
-      vec3 c = mix(sm, ht, uAbs);
-      gl_FragColor = vec4(pow(c, vec3(1.0/2.2)), 1.0);
+      vec3 src = pow(tone(texture2D(tDiffuse, vUv).rgb), vec3(1.0/2.2));
+      float L = max(max(src.r, src.g), src.b);
+      vec3 hue = src / max(L, 1e-4);
+      // quantise in a square-root space: fine steps in the dark, so near-black breaks into sparse grain
+      float N = 7.0, M = sqrt(L);
+      float Mq = min(1.0, floor(M*N + b8(floor(vUv*uRes/uCell))) / N);
+      gl_FragColor = vec4(mix(src, hue*Mq*Mq, uAmt), 1.0);
     }`,
 };
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
 composer.addPass(new RenderPass(scene, camera));
-const half = new ShaderPass(Halftone);
-composer.addPass(half);
+const dith = new ShaderPass(Dither);
+composer.addPass(dith);
 
 function resize() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
-  const pr = renderer.getPixelRatio(); half.uniforms.uRes.value.set(w * pr, h * pr); U.uScale.value = h * pr / 900;
+  const pr = renderer.getPixelRatio(); dith.uniforms.uRes.value.set(w * pr, h * pr);
+  U.uPR.value = pr; U.uAspect.value = w / h; U.uProj.value = (h * pr / 2) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 }
 new ResizeObserver(resize).observe(host); resize();
 
@@ -354,15 +500,16 @@ function listen(dt) {
 /* =====================================================================
    TIME: the signal cycle, the floating camera, the interface that recedes
    ===================================================================== */
-// automatic cycle for review: dark, forming, present, dissolving, dark again (about 110 s)
+// automatic cycle for review: dark, forming, present, dissolving, dark again
 const CYCLE = [[0, 0], [10, 0.02], [62, 1], [104, 1], [130, 0.02], [138, 0]];
 function cycle(t) { t %= 138; for (let i = 1; i < CYCLE.length; i++) if (t <= CYCLE[i][0]) { const [a, va] = CYCLE[i - 1], [b, vb] = CYCLE[i]; const u = (t - a) / (b - a); return va + (vb - va) * (u * u * (3 - 2 * u)); } return 0; }
 
 const params = new URLSearchParams(location.hash.slice(1));
 if (params.has('signal')) { ctl.auto = false; ctl.signal = +params.get('signal'); }
-for (const k of ['density', 'size', 'eq', 'camera', 'abstraction', 'cell', 'bloom', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
+for (const k of ['density', 'size', 'eq', 'camera', 'neg', 'dither', 'cell', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
 const freeze = params.has('t') ? +params.get('t') : null;
 
+const MID_X = (SX + SW / 2 - TW / 2) / 2;                              // the middle of slab plus service tower
 let camT = 0, last = performance.now(), sigSmooth = 0;
 const t0 = performance.now();
 function frame(now) {
@@ -370,20 +517,23 @@ function frame(now) {
   const t = freeze ?? (now - t0) / 1000;
   const target = ctl.auto ? cycle(t) : ctl.signal;
   sigSmooth += (target - sigSmooth) * Math.min(1, dt * (freeze != null ? 60 : 0.35));
-  U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react;
-  half.uniforms.uTime.value = t; half.uniforms.uAbs.value = ctl.abstraction; half.uniforms.uCell.value = ctl.cell * renderer.getPixelRatio() / 1.5 * 1.5;
-  U.uGlow.value = ctl.bloom;
+  U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
+  dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell * renderer.getPixelRatio();
   if (ctl.auto && slider) slider.value = target, slider.nextElementSibling.textContent = target.toFixed(2);
   listen(dt);
-  // a slow float around the tower: incommensurate periods so it never repeats exactly
+  // a slow float around the block, held back so it has room in the frame. The lens stays level and shifts up,
+  // like an architectural camera, so the verticals stay vertical.
   camT += dt * ctl.camera * (freeze != null ? 0 : 1);
   const ct = freeze != null ? freeze * ctl.camera : camT;
-  const ang = 0.35 + ct * 0.021 + 0.18 * Math.sin(ct * 0.013);
-  const rad = 96 + 18 * Math.sin(ct * 0.017 + 1.0) - 14 * sigSmooth;
-  const hgt = 9 + 7 * Math.sin(ct * 0.011 + 2.0) + 4 * Math.sin(ct * 0.029);
-  camera.position.set(Math.sin(ang) * rad, hgt, Math.cos(ang) * rad);
-  camera.lookAt(0, 26 + 6 * Math.sin(ct * 0.009) + 4 * sigSmooth, 0);
-  U.uCam.value.copy(camera.position);
+  const ang = 0.45 + ct * 0.012 + 0.15 * Math.sin(ct * 0.013);
+  const rad = (150 + 14 * Math.sin(ct * 0.017 + 1.0) - 8 * sigSmooth) * (camera.aspect < 0.8 ? 1.2 : 1);
+  const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029);
+  camera.position.set(MID_X + Math.sin(ang) * rad, hgt, Math.cos(ang) * rad);
+  camera.lookAt(MID_X, hgt, 0);
+  camera.updateProjectionMatrix();
+  const focusY = 38 + 3 * Math.sin(ct * 0.009);
+  camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   // interface: frequency fades in as the station forms, recedes while you listen
   const idle = (now - lastMove) / 1000;
   ui.style.opacity = Math.min(1, sigSmooth * 1.6) * (idle > 6 ? Math.max(0.12, 1 - (idle - 6) / 4) : 1);
@@ -399,8 +549,8 @@ const begin = document.getElementById('begin');
 begin.addEventListener('click', async () => { begin.classList.add('gone'); lastMove = performance.now(); try { await startAudio(); } catch (e) {} });
 
 const panel = document.getElementById('dev');
-const defs = [['signal', 0, 1, 0.01], ['density', 0.1, 1, 0.01], ['size', 0.2, 1.5, 0.01], ['eq', 0, 1, 0.01], ['camera', 0, 3, 0.01], ['abstraction', 0, 1, 0.01], ['cell', 2.5, 10, 0.1], ['bloom', 0, 1.5, 0.01], ['react', 0, 2.5, 0.01]];
-const label = { signal: 'Signal', density: 'Particle density', size: 'Particle size', eq: 'Meter response', camera: 'Camera movement', abstraction: 'Abstraction', cell: 'Halftone size', bloom: 'Bloom', react: 'Audio reactivity' };
+const defs = [['signal', 0, 1, 0.01], ['density', 0.1, 1, 0.01], ['size', 0.3, 2.5, 0.01], ['neg', 0, 0.85, 0.01], ['dither', 0, 1, 0.01], ['cell', 1, 4, 0.1], ['eq', 0, 1, 0.01], ['react', 0, 2.5, 0.01], ['camera', 0, 3, 0.01]];
+const label = { signal: 'Signal', density: 'Particle density', size: 'Mark size', neg: 'Negative space', dither: 'Dither', cell: 'Dither size', eq: 'Meter response', react: 'Audio reactivity', camera: 'Camera movement' };
 let slider = null;
 panel.innerHTML = '<div class="row"><label><input type="checkbox" id="auto" checked> Auto cycle</label><span class="k">D hides</span></div>' +
   defs.map(([k, a, b, s]) => `<div class="row"><span>${label[k]}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${ctl[k]}" data-k="${k}"><output>${(+ctl[k]).toFixed(2)}</output></div>`).join('');
