@@ -37,6 +37,15 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
 .editor textarea{width:100%;background:#06080c;color:#9fd3ff;border:1px solid #2a3142;border-radius:6px;font:11px/1.4 ui-monospace,Menlo,monospace;padding:6px}
 .editor small{color:#9fd3ff}
 #view>*:not(#sv){z-index:5}
+/* the picture shares the signal: snow, rolling bars and tracking wobble rise as reception falls */
+#view>#snow{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;image-rendering:pixelated;opacity:0;mix-blend-mode:screen}
+#view>.roll{position:absolute;inset:-20% 0;z-index:2;pointer-events:none;opacity:0;background:repeating-linear-gradient(180deg,rgba(255,255,255,0) 0 38px,rgba(255,255,255,.10) 38px 44px,rgba(0,0,0,.28) 44px 52px,rgba(255,255,255,0) 52px 140px);animation:roll 2.6s linear infinite;mix-blend-mode:overlay}
+@keyframes roll{from{transform:translateY(0)}to{transform:translateY(140px)}}
+#view>.flash{position:absolute;inset:0;z-index:3;pointer-events:none;background:#fff;opacity:0}
+#view>.flash.go{animation:flash .16s ease-out}
+@keyframes flash{from{opacity:.16}to{opacity:0}}
+#view.hyper .svb{transition:none}
+#sv{will-change:filter,transform}
 #view .fx{z-index:4}
 .fx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.55) 100%);-webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);-webkit-mask-image:radial-gradient(ellipse at 50% 50%,transparent 32%,#000 78%);mask-image:radial-gradient(ellipse at 50% 50%,transparent 32%,#000 78%)}
 #view.hyper .fx{opacity:1}
@@ -60,12 +69,15 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
 <div id="view">
   <div id="sv"><div class="svb"></div><div class="svb"></div><div class="svb"></div></div>
   <div class="fx"></div>
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <div class="roll" id="roll" aria-hidden="true"></div>
+  <div class="flash" id="flash" aria-hidden="true"></div>
   <div class="tag"><b>LOCKED IN</b>Prototype · placeholder audio</div>
   <div class="chips">
-    <button class="chip on" id="mapBtn" aria-pressed="true">Map</button>
+    <button class="chip" id="mapBtn" aria-pressed="false">Map</button>
     <button class="chip" id="tapesBtn">Load tapes</button>
   </div>
-  <canvas id="mini" aria-label="Small map of East London showing transmitters and your position"></canvas>
+  <canvas id="mini" class="off" aria-label="Small map of East London showing transmitters and your position"></canvas>
   <div class="hud" id="hud"></div>
   <div class="note" id="note"></div>
   <div class="hint">The radio drives. Seek, scan or press a preset<br>and it takes you towards the signal.</div>
@@ -200,7 +212,7 @@ const START={lat:51.5262,lng:-0.0779};
 const EPOCH=Date.UTC(1995,4,20)/1000,LO=87.5,HI=108,SEEK_MIN=.18;
 
 const $=id=>document.getElementById(id);
-const S={on:false,freq:92.0,vol:.7,car:toXY(START.lat,START.lng),tgt:null,keys:{},keyNext:0,cruise:false,cruiseNext:0,hyper:null,headTarget:null,speed:0,best:null,map:true,
+const S={on:false,freq:92.0,vol:.7,car:toXY(START.lat,START.lng),tgt:null,keys:{},keyNext:0,cruise:false,cruiseNext:0,hyper:null,headTarget:null,speed:0,best:null,map:false,
   presets:[94.5,94.8,94.6,null,null,null],msg:null,msgUntil:0,seek:null,scan:false,scanUntil:0};
 
 /* ---------- audio ---------- */
@@ -293,7 +305,7 @@ function reception(dt,t){
     s.g.gain.setTargetAtTime(s.out*.95,now,.06);
     s.lp.frequency.setTargetAtTime(1600+16000*Math.pow(s.s*s.t,1.5),now,.1);
     const cb=s.s>0?Math.min(4,Math.floor((1-s.s)*5)):0;if(cb!==s.cb){s.ws.curve=curves[cb];s.cb=cb}
-    if(s.out>.02&&s.s<.6&&moving&&now>s.dropUntil&&Math.random()<dt*(.6-s.s)*3){s.dropUntil=now+.08+Math.random()*.2;s.drop.gain.setTargetAtTime(.04,now,.01);s.drop.gain.setTargetAtTime(1,s.dropUntil,.03)}
+    if(s.out>.02&&s.s<.6&&moving&&now>s.dropUntil&&Math.random()<dt*(.6-s.s)*3){s.dropUntil=now+.08+Math.random()*.2;if(s.out>.15)S.vdrop=performance.now()+(s.dropUntil-now)*1000;s.drop.gain.setTargetAtTime(.04,now,.01);s.drop.gain.setTargetAtTime(1,s.dropUntil,.03)}
   });
   noiseG.gain.setTargetAtTime(Math.max(.035,1-sum*1.15)*.42,now,.06);
 }
@@ -356,9 +368,18 @@ function paintLCD(now){
   const dots=document.querySelectorAll('.knob .dot'),lit=Math.round(S.vol*dots.length);dots.forEach((d,i)=>d.classList.toggle('lit',i<lit));
 }
 
+/* ---------- beat clock: cuts land on the beat of whatever is playing ---------- */
+const bpmOf=s=>(s&&(s.bpm||(s.syn&&s.syn.bpm)))||170;
+function nextBeat(t,s,every=1){
+  const bl=60/bpmOf(s)*every;let ph=0;
+  if(s&&s.buf){const off=offsetFor(s.buf);ph=off%bl}else ph=(Date.now()/1000)%bl;
+  const wait=(bl-ph)*1000,base=performance.now();let nb=base+wait;while(nb<t)nb+=bl*1000;return nb;
+}
+const beatLen=s=>60000/bpmOf(s);
+
 /* ---------- radio-driven navigation ---------- */
 const stationAt=f=>STATIONS.find(s=>Math.abs(s.freq-f)<.05);
-function homeIn(){const s=stationAt(S.freq);if(!s||!S.on||!pano)return false;if(strength(dist(s),s)>=s.cap*.75)return false;goTo('TUNING IN  ·  '+s.freq.toFixed(1),PL.arrive[s.id]||{lat:s.lat,lng:s.lng});return true}
+function homeIn(){const s=stationAt(S.freq);if(!s||!S.on||!pano)return false;if(strength(dist(s),s)>=s.cap*.75)return false;goTo('TUNING IN  ·  '+s.freq.toFixed(1),PL.arrive[s.id]||{lat:s.lat,lng:s.lng},s);return true}
 
 /* ---------- places: start point and each station's arrival spot (editable with #edit) ---------- */
 const EDIT=location.hash==='#edit';
@@ -409,7 +430,7 @@ function keysTick(dt,now){
   if(turn){S.headTarget=null;S.cruiseNext=now+5000;const p=pano.getPov();pano.setPov({heading:p.heading+turn*75*dt,pitch:p.pitch})}
 }
 function cruiseTick(now){
-  if(EDIT||!S.on||!pano||S.hyper||now<S.cruiseNext)return;S.cruiseNext=now+1150;
+  if(EDIT||!S.on||!pano||S.hyper||now<S.cruiseNext)return;S.cruiseNext=nextBeat(now+beatLen(S.best)*3.5,S.best);
   if(!stepDir(false)){const links=(pano.getLinks()||[]).filter(Boolean);
     if(links.length){const h=pano.getPov().heading;let b=links[0];links.forEach(l=>{if(ang(l.heading,h)<ang(b.heading,h))b=l});S.headTarget=b.heading}}
 }
@@ -419,13 +440,13 @@ function paintCruise(){}
 /* hyperlapse: sample the line to the arrival spot, snap each point to Google's own street imagery,
    preload upcoming frames in the hidden panoramas, then fade each one in with a push forward */
 const meta=pt=>new Promise(r=>{try{sv.getPanorama({location:pt,radius:80,preference:G.StreetViewPreference.NEAREST,...SRCOPT},(d,st)=>r(st==='OK'&&d&&d.location?{pano:d.location.pano,lat:d.location.latLng.lat(),lng:d.location.latLng.lng()}:null))}catch(e){r(null)}});
-function goTo(label,dest){
+function goTo(label,dest,station){
   if(!pano||!sv)return;
   const p=pano.getPosition(),a={lat:p.lat(),lng:p.lng()},A=toXY(a.lat,a.lng),B=toXY(dest.lat,dest.lng);
   const D=Math.hypot(B.x-A.x,B.y-A.y),n=Math.max(2,Math.ceil(D/Math.max(.04,D/45)));
   const pts=Array.from({length:n+1},(_,i)=>({lat:a.lat+(dest.lat-a.lat)*i/n,lng:a.lng+(dest.lng-a.lng)*i/n}));
   bufs.forEach((b,i)=>{if(i!==front)b.frame=null});
-  const H={dest,pts,res:new Array(pts.length),scan:1,frames:[],assigned:-1,shown:-1,next:0,path:[A]};S.hyper=H;hud(label);
+  const H={dest,station,pts,res:new Array(pts.length),scan:1,frames:[],assigned:-1,shown:-1,next:0,path:[A]};S.hyper=H;hud(label);
   let k=1;const worker=async()=>{while(k<pts.length&&S.hyper===H){const j=k++;H.res[j]=await meta(pts[j])}};
   [1,2,3,4,5,6].forEach(worker);
 }
@@ -442,10 +463,12 @@ function hyperTick(now){
   });
   if(now<H.next)return;
   const b=bufs.find((x,i)=>i!==front&&x.frame===H.shown+1);
+  if(!(b&&now-b.at>=LOAD_MS)&&!(resolved&&H.shown>=H.frames.length-1)){H.next=nextBeat(now+20,H.station);return}
   if(b&&now-b.at>=LOAD_MS){
     const old=bufs[front];old.frame=null;old.el.classList.remove('zoom');
-    front=bufs.indexOf(b);pano=b.p;showFront();b.el.classList.remove('zoom');void b.el.offsetWidth;b.el.classList.add('zoom');
-    H.shown++;H.next=now+FR;const fr=H.frames[H.shown];S.tgt=toXY(fr.lat,fr.lng);H.path.push(S.tgt);return;
+    front=bufs.indexOf(b);pano=b.p;showFront();b.el.style.animationDuration=beatLen(H.station)+'ms';b.el.classList.remove('zoom');void b.el.offsetWidth;b.el.classList.add('zoom');
+    const fl=$('flash');fl.classList.remove('go');void fl.offsetWidth;fl.classList.add('go');
+    H.shown++;H.next=nextBeat(now+20,H.station);const fr=H.frames[H.shown];S.tgt=toXY(fr.lat,fr.lng);H.path.push(S.tgt);return;
   }
   if(resolved&&H.shown>=H.frames.length-1){
     S.hyper=null;bufs.forEach(x=>{x.el.classList.remove('zoom');if(x!==bufs[front])x.frame=null});
@@ -494,11 +517,26 @@ function drawMini(t){
   if(pano){const h=pano.getPov().heading*Math.PI/180;mx.strokeStyle='#ffe2b8';mx.beginPath();mx.moveTo(a,b);mx.lineTo(a+Math.sin(h)*11,b-Math.cos(h)*11);mx.stroke()}
 }
 
+/* ---------- picture follows the signal ---------- */
+const snow=$('snow'),sx=snow.getContext('2d');snow.width=160;snow.height=90;const simg=sx.createImageData(160,90);
+let vq=1,jit=0,jx=0,jy=0,lastF='';
+function visualTick(now,dt){
+  const q=S.on?(S.best?Math.min(1,S.best.s*S.best.t*1.15):0):1;
+  vq+=(q-vq)*Math.min(1,dt*(q>vq?2.2:5));const w=1-vq;
+  snow.style.opacity=(w*.5).toFixed(3);$('roll').style.opacity=(Math.max(0,w-.15)*.9).toFixed(3);
+  if(w>.02){const d=simg.data;for(let i=0;i<d.length;i+=4){const v=Math.random()*255|0;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}sx.putImageData(simg,0,0)}
+  const drop=S.vdrop&&now<S.vdrop;
+  if(now>jit){jit=now+60+Math.random()*90;jx=(Math.random()-.5)*w*w*14;jy=Math.random()<w*.08?(Math.random()-.5)*w*40:0}
+  const f=`blur(${(w*2.4).toFixed(2)}px) saturate(${(.2+.8*vq).toFixed(2)}) contrast(${(1+w*.35).toFixed(2)}) brightness(${drop?.22:(1-w*.18).toFixed(2)})`;
+  if(f!==lastF){$('sv').style.filter=f;lastF=f}
+  $('sv').style.transform=w>.05||drop?`translate(${jx.toFixed(1)}px,${jy.toFixed(1)}px) skewX(${(jx*.15).toFixed(2)}deg)`:'';
+}
+
 /* ---------- loop ---------- */
 let last=performance.now();
 function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
   keysTick(dt,now);cruiseTick(now);hyperTick(now);headTick(dt);moveCar(dt);seekTick(dt,now);reception(dt,now/1000);
-  if(S.map)drawMini(now/1000);paintLCD(now);$('view').classList.toggle('hyper',!!S.hyper);requestAnimationFrame(frame)}
+  if(S.map)drawMini(now/1000);visualTick(now,dt);paintLCD(now);$('view').classList.toggle('hyper',!!S.hyper);requestAnimationFrame(frame)}
 
 /* ---------- input ---------- */
 /* fine tune: drag across the display; on release, lock on if close to a station */
