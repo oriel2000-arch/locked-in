@@ -919,7 +919,9 @@ function wake() { if (!nav.touched) { nav.touched = true; setTimeout(() => hintE
 const begin = document.getElementById('begin');
 begin.addEventListener('click', async () => { unlockTapes(); begin.classList.add('gone'); hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); try { await startAudio(); } catch (e) {} });
 
+// the developer controls exist only with #dev in the address; everyone else gets the piece as it is
 const panel = document.getElementById('dev');
+if (!params.has('dev')) panel.remove(); else {
 const defs = [['density', 0.1, 1, 0.01], ['size', 0.3, 2.5, 0.01], ['neg', 0, 0.85, 0.01], ['dither', 0, 1, 0.01], ['cell', 1, 4, 0.1], ['eq', 0, 1, 0.01], ['react', 0, 2.5, 0.01], ['camera', 0, 3, 0.01]];
 const label = { density: 'Particle density', size: 'Mark size', neg: 'Negative space', dither: 'Dither', cell: 'Dither size', eq: 'Meter response', react: 'Audio reactivity', camera: 'Camera movement' };
 panel.innerHTML = '<div class="row"><label><input type="checkbox" id="auto"> Auto tune</label><span class="k">D hides</span></div>' +
@@ -931,7 +933,8 @@ panel.querySelectorAll('input[type=range]').forEach(el => {
 document.getElementById('auto').checked = ctl.auto;
 document.getElementById('auto').addEventListener('change', e => { ctl.auto = e.target.checked; autoT = 30; });
 window.addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') panel.classList.toggle('hidden'); });
-if (params.has('clean')) panel.classList.add('hidden'), begin.classList.add('gone');
+}
+if (params.has('clean')) { begin.classList.add('gone'); if (panel.isConnected) panel.classList.add('hidden'); }
 
 requestAnimationFrame(frame);
 document.getElementById('veil').style.opacity = 0;
