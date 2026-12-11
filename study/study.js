@@ -18,7 +18,7 @@ let seed = 2211995;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 /* ---------------- controls (temporary, for development) ---------------- */
-const ctl = { signal: 0, auto: true, density: 1, size: 0.5, camera: 1, abstraction: 0.88, cell: 4, bloom: 0.35, react: 1 };
+const ctl = { signal: 0, auto: true, density: 1, size: 0.5, eq: 0.8, camera: 1, abstraction: 0.88, cell: 4, bloom: 0.35, react: 1 };
 
 /* ---------------- renderer ---------------- */
 const host = document.getElementById('stage');
@@ -123,7 +123,7 @@ for (let k = 0; k < 90000; k++) { winId.push(rnd()); home.push(0, 0, 0); colr.pu
 const U = {
   uTime: { value: 0 }, uSignal: { value: 0 }, uDensity: { value: 1 }, uScale: { value: 1 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 },
-  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 }, uSize: { value: 0.5 }, uKick: { value: 0 }, uSnare: { value: 0 },
+  uBeacon: { value: BEACON_POS }, uCam: { value: new THREE.Vector3() }, uGlow: { value: 0.35 }, uSize: { value: 0.5 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.Float32BufferAttribute(home, 3));
@@ -134,7 +134,7 @@ geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow, uSize, uKick, uSnare; uniform vec3 uCam;
+    uniform float uTime, uSignal, uDensity, uScale, uBass, uMid, uHigh, uReact, uGlow, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform vec3 uCam;
     attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin;
     varying vec3 vC; varying float vA; varying float vG;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -176,8 +176,14 @@ const pointsMat = new THREE.ShaderMaterial({
         b *= 1.0 + uBass*uReact*0.15;                                 // every lit window breathes with the bass
         float formed = smoothstep(0.85, 1.0, e);
         float g = h(aWin*91.7), amt = 0.25 + 0.35*h(aWin*13.1);
-        if (g < 0.26) b *= 1.0 + uKick*uReact*amt*formed;              // some flats move with the kick
-        else if (g < 0.36) b *= 1.0 + uSnare*uReact*amt*0.8*formed;    // a few with the snare
+        // the tower as the station's meter: floors map to frequencies, bass at the bottom, highs at the top
+        float band = clamp((position.y - ${BASE.toFixed(1)}) / ${(FLOORS * FH).toFixed(1)}, 0.0, 1.0) * 15.0 + (h(aWin*7.7) - 0.5) * 2.5;
+        int bi = int(clamp(floor(band + 0.5), 0.0, 15.0));
+        float lvl = uEq[bi];
+        float follows = step(h(aWin*29.3), 0.35 + 0.5*uEqAmt);        // how many windows join the meter
+        b *= mix(1.0, 0.5 + 1.35*lvl, follows * uEqAmt * min(uReact, 1.5) * formed * uAudio);   // only once the broadcast is playing
+        if (g < 0.26) b *= 1.0 + uKick*uReact*amt*1.4*formed;          // and some flats still jump with the kick
+        else if (g < 0.36) b *= 1.0 + uSnare*uReact*amt*1.1*formed;
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = -mv.z;
@@ -315,6 +321,7 @@ async function startAudio() {
 }
 const band = (lo, hi) => { const n = fft.length, f = ac.sampleRate / 2 / n; let s = 0, c = 0; for (let i = Math.floor(lo / f); i <= Math.min(n - 1, Math.ceil(hi / f)); i++) { s += fft[i]; c++; } return c ? s / c / 255 : 0; };
 const env = { bass: 0, mid: 0, high: 0 }, slow = { k: 0, s: 0 }, beat = { k: 0, s: 0 };
+const eq = new Float32Array(16), eqPk = new Float32Array(16).fill(0.3), eqFl = new Float32Array(16).fill(0.05);
 function listen(dt) {
   if (!ac || !analyser) return;
   const s = U.uSignal.value, now = ac.currentTime;
@@ -330,7 +337,14 @@ function listen(dt) {
   slow.k += (k - slow.k) * Math.min(1, dt * 2.5); slow.s += (sn - slow.s) * Math.min(1, dt * 2.5);
   beat.k = Math.max(beat.k * Math.exp(-dt * 5.5), Math.min(1, Math.max(0, (k - slow.k) * 5)));
   beat.s = Math.max(beat.s * Math.exp(-dt * 6.5), Math.min(1, Math.max(0, (sn - slow.s) * 7)));
-  U.uKick.value = beat.k * s; U.uSnare.value = beat.s * s;
+  U.uKick.value = beat.k * s; U.uSnare.value = beat.s * s; U.uAudio.value = Math.min(1, U.uAudio.value + dt * 0.5);
+  for (let i = 0; i < 16; i++) {
+    const lo = 40 * Math.pow(12000 / 40, i / 16), hi = 40 * Math.pow(12000 / 40, (i + 1) / 16), v = band(lo, hi);
+    eqPk[i] = Math.max(v, eqPk[i] - dt * 0.05); eqFl[i] = Math.min(v, eqFl[i] + dt * 0.02);   // running range per band
+    const n = Math.min(1, Math.max(0, (v - eqFl[i]) / Math.max(0.05, eqPk[i] - eqFl[i])));
+    eq[i] = n > eq[i] ? n : eq[i] * Math.exp(-dt * 9);                                       // snap up, fall away fast
+    U.uEq.value[i] = eq[i] * s;
+  }
 }
 
 /* =====================================================================
@@ -342,7 +356,7 @@ function cycle(t) { t %= 138; for (let i = 1; i < CYCLE.length; i++) if (t <= CY
 
 const params = new URLSearchParams(location.hash.slice(1));
 if (params.has('signal')) { ctl.auto = false; ctl.signal = +params.get('signal'); }
-for (const k of ['density', 'size', 'camera', 'abstraction', 'cell', 'bloom', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
+for (const k of ['density', 'size', 'eq', 'camera', 'abstraction', 'cell', 'bloom', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
 const freeze = params.has('t') ? +params.get('t') : null;
 
 let camT = 0, last = performance.now(), sigSmooth = 0;
@@ -352,7 +366,7 @@ function frame(now) {
   const t = freeze ?? (now - t0) / 1000;
   const target = ctl.auto ? cycle(t) : ctl.signal;
   sigSmooth += (target - sigSmooth) * Math.min(1, dt * (freeze != null ? 60 : 0.35));
-  U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uDensity.value = ctl.density; U.uReact.value = ctl.react;
+  U.uSignal.value = sigSmooth; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react;
   half.uniforms.uTime.value = t; half.uniforms.uAbs.value = ctl.abstraction; half.uniforms.uCell.value = ctl.cell * renderer.getPixelRatio() / 1.5 * 1.5;
   U.uGlow.value = ctl.bloom;
   if (ctl.auto && slider) slider.value = target, slider.nextElementSibling.textContent = target.toFixed(2);
@@ -381,8 +395,8 @@ const begin = document.getElementById('begin');
 begin.addEventListener('click', async () => { begin.classList.add('gone'); lastMove = performance.now(); try { await startAudio(); } catch (e) {} });
 
 const panel = document.getElementById('dev');
-const defs = [['signal', 0, 1, 0.01], ['density', 0.1, 1, 0.01], ['size', 0.2, 1.5, 0.01], ['camera', 0, 3, 0.01], ['abstraction', 0, 1, 0.01], ['cell', 2.5, 10, 0.1], ['bloom', 0, 1.5, 0.01], ['react', 0, 2.5, 0.01]];
-const label = { signal: 'Signal', density: 'Particle density', size: 'Particle size', camera: 'Camera movement', abstraction: 'Abstraction', cell: 'Halftone size', bloom: 'Bloom', react: 'Audio reactivity' };
+const defs = [['signal', 0, 1, 0.01], ['density', 0.1, 1, 0.01], ['size', 0.2, 1.5, 0.01], ['eq', 0, 1, 0.01], ['camera', 0, 3, 0.01], ['abstraction', 0, 1, 0.01], ['cell', 2.5, 10, 0.1], ['bloom', 0, 1.5, 0.01], ['react', 0, 2.5, 0.01]];
+const label = { signal: 'Signal', density: 'Particle density', size: 'Particle size', eq: 'Meter response', camera: 'Camera movement', abstraction: 'Abstraction', cell: 'Halftone size', bloom: 'Bloom', react: 'Audio reactivity' };
 let slider = null;
 panel.innerHTML = '<div class="row"><label><input type="checkbox" id="auto" checked> Auto cycle</label><span class="k">D hides</span></div>' +
   defs.map(([k, a, b, s]) => `<div class="row"><span>${label[k]}</span><input type="range" min="${a}" max="${b}" step="${s}" value="${ctl[k]}" data-k="${k}"><output>${(+ctl[k]).toFixed(2)}</output></div>`).join('');
