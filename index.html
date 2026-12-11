@@ -26,7 +26,9 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
 
 <style>
 #view{position:relative;flex:1;min-height:0;background:#0a0a0a}
-#sv{position:absolute;inset:0}
+#sv{position:absolute!important;inset:0;z-index:0}
+#view>*:not(#sv){z-index:5}
+#view .fx{z-index:4}
 .fx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.55) 100%);-webkit-backdrop-filter:blur(2.5px);backdrop-filter:blur(2.5px);-webkit-mask-image:radial-gradient(ellipse at 50% 50%,transparent 32%,#000 78%);mask-image:radial-gradient(ellipse at 50% 50%,transparent 32%,#000 78%)}
 #view.hyper .fx{opacity:1}
 .tag{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));font-size:12px;color:#e9e4dc;pointer-events:none;line-height:1.4;text-shadow:0 1px 3px rgba(0,0,0,.9)}
