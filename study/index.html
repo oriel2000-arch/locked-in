@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LOCKED IN signal study</title>
-<meta name="claude:search" content="A generative audiovisual study for LOCKED IN: in darkness, drifting amber particles organise into a 1960s London slab block with a detached stair tower as a pirate radio signal grows stronger, its windows breathing with the music, then dissolve back into noise. Printed through a sodium-amber halftone screen on black, with a slowly floating camera and developer sliders.">
+<title>LOCKED IN navigation study</title>
+<meta name="claude:search" content="A navigation study for LOCKED IN: drift along the FM dial through a city of London estates; each tower forms as its pirate station comes in. In darkness, drifting amber particles organise into a 1960s London slab block with a detached stair tower as a pirate radio signal grows stronger, its windows breathing with the music, then dissolve back into noise. Printed through a sodium-amber halftone screen on black, with a slowly floating camera and developer sliders.">
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js"}}</script>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
   #stage{position:fixed;inset:0}
   #stage canvas{width:100%!important;height:100%!important;display:block}
   #veil{position:fixed;inset:0;background:#000;transition:opacity 3s ease;pointer-events:none}
-  #ui{position:fixed;left:28px;bottom:26px;color:#FFA847;opacity:0;transition:opacity 1.2s;pointer-events:none;letter-spacing:.08em}
-  #ui b{display:block;font:300 34px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.04em}
-  #ui span{display:block;margin-top:8px;font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:rgba(255,168,71,.6)}
+  #dial{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);text-align:center;color:#FFA847;pointer-events:none;opacity:.32}
+  #freq{display:block;font:300 34px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+  #name{display:block;margin-top:9px;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:rgba(255,168,71,.6);opacity:0;transition:opacity 1.6s;min-height:1em;white-space:nowrap}
+  #hint{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);color:rgba(255,168,71,.55);font-size:10px;letter-spacing:.36em;text-transform:uppercase;opacity:0;transition:opacity 1.4s;pointer-events:none;white-space:nowrap}
+  #hint.on{opacity:1} #hint.on.gone{opacity:0}
+  #stage{touch-action:none}
   #begin{position:fixed;inset:0;display:grid;place-items:center;cursor:pointer;color:rgba(255,168,71,.75);font-size:11px;letter-spacing:.42em;text-transform:uppercase;background:transparent;border:0;transition:opacity 1.6s}
   #begin.gone{opacity:0;pointer-events:none}
   #dev{position:fixed;right:14px;top:14px;width:290px;background:rgba(8,8,8,.86);border:1px solid #2a2117;border-radius:8px;padding:10px 12px;color:#c9b8a0;font-size:12px;transition:opacity .3s}
@@ -29,7 +32,8 @@
 <body>
 <div id="stage"></div>
 <div id="veil"></div>
-<div id="ui"><b>94.5</b><span>Placeholder broadcast</span></div>
+<div id="dial"><span id="freq">88.0</span><span id="name"></span></div>
+<div id="hint"></div>
 <button id="begin">Tune in</button>
 <div id="dev"></div>
 <script type="module" src="study.js"></script>
