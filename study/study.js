@@ -483,8 +483,7 @@ STATIONS.forEach((S, i) => { curTower = i; Object.assign(S, buildSite(S.site)); 
 curTower = NS;                                                         // everything after this answers to the strongest station
 
 /* =====================================================================
-   THE JOURNEY: the stretches between stations. A road with its lamps, a terrace, a garage row, now and then a
-   footbridge. None of it forms from the signal; it fades up as you pass and away behind you, like streets seen
+   THE JOURNEY: the stretches between stations. A road with its lamps, a terrace, a garage row. None of it forms from the signal; it fades up as you pass and away behind you, like streets seen
    from a night bus between stops. Kept to the middle of each gap so the towers keep their stage.
    ===================================================================== */
 const ROUTE = 13;
@@ -527,13 +526,7 @@ for (let i = 0; i < NS - 1; i++) {
     routeLine(F, -15, 15, 2.4, 0, 0.07, 0.75);
     for (let g = 0; g <= 10; g++) pt(...at(F, -15 + g * 3, 1.2, 0), dim, ROUTE, 0.05, ORDER.low, MK.dash, [0, 1, 0], 2.2);
     pt(...at(F, 0, 3.4, 0.4), C('sodium'), ROUTE, 0.7, ORDER.low, MK.cross, [0, 0, 0], 0.6); }
-  // every other gap, a footbridge over the road: two stair towers and a deck
-  if (i % 2 === 0) {
-    const [x0, z0] = P(0.5 + (rnd() - 0.5) * 0.1), F = { c: [x0, 0, z0], u: n, n: d };
-    for (const yy of [6.2, 7.3]) routeLine(F, -13, 13, yy, 0, 0.1, 0.85, 0.8);
-    for (const u of [-13, 13]) { for (let y = 0; y < 7.3; y += 0.9) pt(...at(F, u, y + 0.45, 0), dim, ROUTE, 0.08, ORDER.low, MK.dash, [0, 1, 0], 0.8);
-      for (let k = 0; k < 7; k++) pt(...at(F, u + Math.sign(u) * (1 + k * 0.5), 6.2 - k * 0.9, 0), dim, ROUTE, 0.07, ORDER.low, MK.dash, [F.u[0] * Math.sign(u), -0.9, F.u[2] * Math.sign(u)], 0.6); }
-  }
+
 }
 /* ---------------- far city: other estates on the horizon, a few lit windows each, two red aircraft lights ---------------- */
 for (let k = 0; k < 18; k++) {
