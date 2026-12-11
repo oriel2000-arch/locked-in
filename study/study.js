@@ -481,6 +481,60 @@ const WALK = [[0, 0], [420, -110], [840, 30], [1260, -60], [1680, 90], [2100, -3
 STATIONS.forEach((S, i) => { [S.site.x, S.site.z] = WALK[i]; });
 STATIONS.forEach((S, i) => { curTower = i; Object.assign(S, buildSite(S.site)); });
 curTower = NS;                                                         // everything after this answers to the strongest station
+
+/* =====================================================================
+   THE JOURNEY: the stretches between stations. A road with its lamps, a terrace, a garage row, now and then a
+   footbridge. None of it forms from the signal; it fades up as you pass and away behind you, like streets seen
+   from a night bus between stops. Kept to the middle of each gap so the towers keep their stage.
+   ===================================================================== */
+const ROUTE = 13;
+function routeWin(F, uc, y0, w, h, lit) {
+  const nx = Math.max(2, Math.round(w / 0.2)), ny = Math.max(2, Math.round(h / 0.2));
+  if (rnd() < lit) {
+    const col = pickCol(), b = 0.18 + Math.pow(rnd(), 1.5) * 0.4, mull = rnd() < 0.5 ? Math.floor(nx / 2) : -1;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if (i !== mull && bay(i, j) < 0.3 + b) pt(...at(F, uc - w / 2 + (i + 0.5) * w / nx, y0 + (j + 0.5) * h / ny, -0.15), col, ROUTE, b, ORDER.low, MK.cell, [0, 0, 0], 0.14);
+  }
+}
+function routeLine(F, u0, u1, y, o, b, keep = 0.6, size = 0.9) {
+  let u = u0, on = rnd() < keep;
+  while (u < u1) { const run = 1 + Math.floor(rnd() * 5); for (let k = 0; k < run && u < u1; k++, u += size * 1.15) if (on) pt(...at(F, u + size / 2, y, o), dim, ROUTE, b * (0.7 + rnd() * 0.6), ORDER.low, MK.dash, F.u, size); on = rnd() < keep; }
+}
+for (let i = 0; i < NS - 1; i++) {
+  const A = STATIONS[i].mid, Bm = STATIONS[i + 1].mid, dx = Bm.x - A.x, dz = Bm.z - A.z, len = Math.hypot(dx, dz);
+  const d = [dx / len, 0, dz / len], n = [-d[2], 0, d[0]];
+  const P = t => [A.x + dx * t, A.z + dz * t];
+  const road = { c: [A.x + dx / 2, 0, A.z + dz / 2], u: d, n };
+  // the road: a dashed centre line, and lamps either side in a staggered rhythm
+  for (let t = 0.18; t < 0.82; t += 6 / len) { const [x, z] = P(t); pt(x, 0.03, z, C('dim'), ROUTE, 0.06, ORDER.low, MK.dash, d, 2.2); }
+  for (let t = 0.22, k = 0; t < 0.78; t += 32 / len, k++) {
+    const side = k % 2 ? 1 : -1, [x0, z0] = P(t), x = x0 + n[0] * 9 * side, z = z0 + n[2] * 9 * side;
+    for (let y = 0; y < 7.4; y += 0.9) pt(x, y + 0.45, z, dim, ROUTE, 0.06, ORDER.low, MK.dash, [0, 1, 0], 0.8);
+    pt(x, 7.7, z, C('sodium'), ROUTE, 0.9, ORDER.low, MK.cross, [0, 0, 0], 0.8);
+    pt(x, 7.7, z, C('amber'), ROUTE, 0.5, ORDER.low, MK.cell, [0, 0, 0], 0.25);
+    for (let q = 0; q < 30; q++) { const r = Math.sqrt(rnd()) * 7, a = rnd() * 6.283; pt(x + Math.cos(a) * r, 0.02, z + Math.sin(a) * r, C('sodium'), ROUTE, 0.08 + rnd() * 0.08, ORDER.low, MK.dot, [0, 0, 0], 0.05); }
+  }
+  // a terrace either side: two storeys of houses facing the road, a few lights on, a broken roofline
+  for (const [t, side, houses] of [[0.32 + rnd() * 0.06, 1, 9 + Math.floor(rnd() * 5)], [0.58 + rnd() * 0.06, -1, 8 + Math.floor(rnd() * 5)]]) {
+    const off = 28 + rnd() * 16, [x0, z0] = P(t), w = houses * 5;
+    const F = { c: [x0 + n[0] * off * side, 0, z0 + n[2] * off * side], u: side > 0 ? [-d[0], 0, -d[2]] : d, n: [-n[0] * side, 0, -n[2] * side] };
+    for (let h = 0; h < houses; h++) for (let f = 0; f < 2; f++) routeWin(F, -w / 2 + h * 5 + 2.5 + (f ? 0 : -0.8), 1.1 + f * 2.7, f ? 1.4 : 1.2, 1.1, 0.3);
+    routeLine(F, -w / 2, w / 2, 5.6, 0, 0.07, 0.55);
+    for (let h = 0; h <= houses; h += 2) pt(...at(F, -w / 2 + h * 5, 6.4, 0), dim, ROUTE, 0.06, ORDER.low, MK.dash, [0, 1, 0], 0.9);   // chimney stacks
+  }
+  // a garage row, low and dark, one lamp over it
+  { const t = 0.46 + rnd() * 0.06, side = rnd() < 0.5 ? 1 : -1, off = 22, [x0, z0] = P(t);
+    const F = { c: [x0 + n[0] * off * side, 0, z0 + n[2] * off * side], u: d, n: [-n[0] * side, 0, -n[2] * side] };
+    routeLine(F, -15, 15, 2.4, 0, 0.07, 0.75);
+    for (let g = 0; g <= 10; g++) pt(...at(F, -15 + g * 3, 1.2, 0), dim, ROUTE, 0.05, ORDER.low, MK.dash, [0, 1, 0], 2.2);
+    pt(...at(F, 0, 3.4, 0.4), C('sodium'), ROUTE, 0.7, ORDER.low, MK.cross, [0, 0, 0], 0.6); }
+  // every other gap, a footbridge over the road: two stair towers and a deck
+  if (i % 2 === 0) {
+    const [x0, z0] = P(0.5 + (rnd() - 0.5) * 0.1), F = { c: [x0, 0, z0], u: n, n: d };
+    for (const yy of [6.2, 7.3]) routeLine(F, -13, 13, yy, 0, 0.1, 0.85, 0.8);
+    for (const u of [-13, 13]) { for (let y = 0; y < 7.3; y += 0.9) pt(...at(F, u, y + 0.45, 0), dim, ROUTE, 0.08, ORDER.low, MK.dash, [0, 1, 0], 0.8);
+      for (let k = 0; k < 7; k++) pt(...at(F, u + Math.sign(u) * (1 + k * 0.5), 6.2 - k * 0.9, 0), dim, ROUTE, 0.07, ORDER.low, MK.dash, [F.u[0] * Math.sign(u), -0.9, F.u[2] * Math.sign(u)], 0.6); }
+  }
+}
 /* ---------------- far city: other estates on the horizon, a few lit windows each, two red aircraft lights ---------------- */
 for (let k = 0; k < 18; k++) {
   const a = rnd() * 6.283, r = 260 + rnd() * 380, cx = Math.cos(a) * r, cz = Math.sin(a) * r;
@@ -548,9 +602,13 @@ const pointsMat = new THREE.ShaderMaterial({
       if (h(id*1.3) > uDensity) { gl_Position = vec4(2.0,2.0,2.0,1.0); gl_PointSize = 0.0; return; }
       vec3 homeP = position; vec3 p; float e = 0.0; float b = bright;
       int ti = int(aTower + 0.5); float sig = uSig[ti]; float wv = 1.0;
-      if (kind > 11.5) homeP += uFocus*0.85;                            // the far city keeps to the horizon, with a little parallax
-      bool isDust = kind > 8.5 && kind < 9.5;
-      if (isDust) {
+      if (kind > 11.5 && kind < 12.5) homeP += uFocus*0.85;                            // the far city keeps to the horizon, with a little parallax
+      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5;
+      if (isRoute) {
+        p = homeP; e = 1.0;
+        float df = length(homeP.xz - uFocus.xz);
+        b *= (1.0 - smoothstep(70.0, 240.0, df)) * (1.0 - 0.75*uSig[7]);   // up as you pass, away behind you, quiet when you're locked in
+      } else if (isDust) {
         // three depths, three speeds: the near layer slides past, the far layer barely moves
         float spd = thr < 0.5 ? 2.0 : thr < 1.5 ? 1.0 : 0.25;
         float amp = thr < 0.5 ? 5.0 : thr < 1.5 ? 8.0 : 3.0;
@@ -606,7 +664,7 @@ const pointsMat = new THREE.ShaderMaterial({
       b *= exp(-d*0.0028);
       if (isDust) b *= smoothstep(3.0, 14.0, d);                          // nothing pops right in front of the lens
       // the mark: noise is dots; a formed point takes its own shape
-      float fm = isDust ? 1.0 : smoothstep(0.6, 0.95, e);
+      float fm = isDust || isRoute ? 1.0 : smoothstep(0.6, 0.95, e);
       float mk = fm > 0.5 ? aMark.x : 0.0;
       float px = aX.y * uSize * uProj / d;
       float minPx = mk < 0.5 ? uPR : mk > 2.5 && mk < 3.5 ? uPR : uPR*3.0;
@@ -894,12 +952,12 @@ function frame(now) {
   const ang = 0.45 - face + ct * 0.012 + 0.15 * Math.sin(ct * 0.013);
   const scale = Math.max(0.8, Math.min(1.35, along(nav.view, i => STATIONS[i].size) / 71.5));   // bigger estates, further back
   estatePts.forEach((p, i) => { p.visible = Math.abs(nav.view - i) < 1.3; });
-  const rad = (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 55 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
-  const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029) + 10 * gap;
+  const rad = (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 5 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
+  const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029) + 3 * gap;
   camera.position.set(fx + Math.sin(ang) * rad, hgt, fz + Math.cos(ang) * rad);
   camera.lookAt(fx, hgt, fz);
   camera.updateProjectionMatrix();
-  const focusY = along(nav.view, i => STATIONS[i].TH * 0.5 + 3) + 3 * Math.sin(ct * 0.009);
+  const focusY = along(nav.view, i => STATIONS[i].TH * 0.5 + 3) * (1 - 0.65 * gap) + 3 * Math.sin(ct * 0.009);   // between stations the view drops to street level
   camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   U.uCam.value.copy(camera.position); U.uFocus.value.set(fx, 0, fz);
