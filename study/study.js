@@ -74,7 +74,8 @@ function fragV(F, u, y0, y1, o, kind, bright, ord, size = 0.9, keep = 0.6) {
 }
 // light colours for flats: deep amber and sodium orange dominate; red curtains, the odd pink lampshade, a few TVs
 const WIN = [C('deep'), C('sodium'), C('amber'), C('brown'), C('red'), C('pink'), C('tv')];
-function pickCol() { const r = rnd(); return WIN[r < 0.38 ? 0 : r < 0.70 ? 1 : r < 0.76 ? 2 : r < 0.88 ? 3 : r < 0.93 ? 4 : r < 0.95 ? 5 : 6]; }
+let SITE_TV = 0;
+function pickCol() { if (SITE_TV && rnd() < SITE_TV) return WIN[6]; const r = rnd(); return WIN[r < 0.38 ? 0 : r < 0.70 ? 1 : r < 0.76 ? 2 : r < 0.88 ? 3 : r < 0.93 ? 4 : r < 0.95 ? 5 : 6]; }
 // a window: a recessed field of cells, lit by ordered dither (brightness decides how many cells are on)
 function windowAt(F, uc, y0, w, h, recess, pLit, opt = {}) {
   const lit = rnd() < pLit;
@@ -433,7 +434,9 @@ TYPES.frame = P => {
 
 function buildSite(P) {
 const first = home.length / 3;
+SITE_TV = P.tv || 0;
 const R0 = TYPES[P.type](P), TH = R0.TH;
+SITE_TV = 0;
 
 /* ---------------- survey grid: a sparse lattice of crosses, strongest while the block is forming ---------------- */
 for (let x = -64; x <= 64; x += 8) for (let z = -64; z <= 64; z += 8) for (let y = 0; y <= TH + 24; y += 8) if (rnd() < 0.22) pt(x, y, z, C('dim'), 10, 0.09, ORDER.survey, MK.cross, [0, 0, 0], 0.5);
@@ -468,8 +471,8 @@ const STATIONS = [   // the stations, in dial order; positions along the walk ar
       lamps: [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [42, -22], [57, 30]], low: [[-75, -34, 72, 4, true, 0.3], [48, -64, 66, 5, false, 0.28]] } },
   { f: 96.6, name: 'Heat FM', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
   { f: 92.5, name: 'Weekend Rush', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
-  { f: 100.3, name: 'Rinse FM', site: { type: 'system', lit: 0.8, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
-  { f: 103.0, name: 'Delight FM', site: { type: 'frame', lit: 1, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
+  { f: 100.3, name: 'Rinse FM', site: { type: 'system', lit: 1.9, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
+  { f: 103.0, name: 'Delight FM', site: { type: 'frame', lit: 1, tv: 0.18, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
 ];
 const NS = STATIONS.length;
 // dial order is walk order: sort by frequency, then lay the estates out along a wandering line
@@ -504,7 +507,7 @@ for (let k = 0; k < 3500; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500;
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
-  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(8).fill(0) }, uCtr: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
+  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(8).fill(0) }, uCtr: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(8).fill(1) }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
   uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
@@ -519,7 +522,7 @@ STATIONS.forEach((S, i) => U.uCtr.value[i].copy(S.mid));
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[8]; uniform vec3 uCtr[8]; uniform vec3 uCam, uFocus;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[8]; uniform float uNear[8]; uniform vec3 uCtr[8]; uniform vec3 uCam, uFocus;
     attribute float aTower; attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
     varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -564,12 +567,12 @@ const pointsMat = new THREE.ShaderMaterial({
         vec3 target = mix(lattice, homeP, smoothstep(0.55, 1.0, e));
         target += (h3(id + floor(uTime*2.0)) - 0.5) * uMid * uReact * 0.12 * step(kind, 5.5);
         vec3 noiseP = kind > 11.5 ? homeP + (h3(id) - 0.5)*60.0 + drift(homeP, ph, uTime)*6.0
-                                  : cloud(id) + uCtr[ti] + drift(homeP, ph, uTime)*10.0;
+                                  : cloud(id) + uFocus + drift(homeP, ph, uTime)*10.0;
         vec3 swirl = normalize(h3(id + 9.0) - 0.5) * 12.0 * sin(e*3.14159);
         p = mix(noiseP, target, e) + swirl*(1.0 - e*e);
         b *= mix(0.08, 1.0, e);
         // most of the block stays dark while it waits: a fifth drift as visible noise, the rest light up as they head home
-        b *= h(id*5.1) < 0.2 ? 1.0 : smoothstep(0.12, 0.5, e);
+        b *= (h(id*5.1) < 0.2 ? 1.0 : smoothstep(0.12, 0.5, e)) * mix(uNear[ti], 1.0, smoothstep(0.1, 0.5, e));   // waiting noise only from the estates you're near
         // darkness: large slow patches that take whole sections of the building away; lit flats hold on longer
         float n = vn(homeP*0.055 + vec3(0.0, uTime*0.004, uTime*0.006))*0.72 + vn(homeP*0.17 + 11.0)*0.28;
         float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.62 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
@@ -803,11 +806,13 @@ const freeze = params.has('t') ? +params.get('t') : null;
 const nav = { u: params.has('f') ? uAt(+params.get('f')) : -0.45, v: 0, dir: 0, touched: false };
 const sig = new Array(NS).fill(0);
 
-const keys = new Set();
-window.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { keys.add(e.key); e.preventDefault(); wake(); } });
-window.addEventListener('keyup', e => keys.delete(e.key));
-// scroll and touch move the dial directly (a good swipe is about one station), and leave a little momentum
 const clampU = u => Math.max(-EDGE, Math.min(NS - 1 + EDGE, u));
+const keys = new Set();
+// a tap nudges the dial a fraction for fine tuning; holding the key travels
+let holdT = 0;
+window.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); wake(); if (!e.repeat && !keys.has(e.key)) { nav.u = clampU(nav.u + (e.key === 'ArrowRight' ? 0.03 : -0.03)); holdT = 0; } keys.add(e.key); } });
+window.addEventListener('keyup', e => { keys.delete(e.key); if (!keys.size) holdT = 0; });
+// scroll and touch move the dial directly (a good swipe is about one station), and leave a little momentum
 let held = 0;
 host.addEventListener('wheel', e => { e.preventDefault(); const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
   nav.u = clampU(nav.u + d * 0.0012); nav.v = Math.max(-0.5, Math.min(0.5, nav.v * 0.7 + d * 0.004)); held = 0.2; wake(); }, { passive: false });
@@ -820,18 +825,15 @@ host.addEventListener('touchend', () => { tx = null; held = 0; nav.v = Math.max(
 function steer(dt) {
   if (ctl.auto && !keys.size && Math.abs(nav.v) < 0.05) {          // review mode: drift to the next station every so often
     autoT += dt; if (autoT > 26) { autoT = 0; autoTarget = (Math.round(nav.u) + 1) % NS; }
-    if (autoTarget != null) { const d = autoTarget - nav.u; if (Math.abs(d) > 0.02) nav.v += Math.sign(d) * dt * 0.9; else autoTarget = null; }
+    if (autoTarget != null) { const d = autoTarget - nav.u; if (Math.abs(d) > 0.005) nav.u += Math.sign(d) * Math.min(Math.abs(d), dt * Math.min(0.45, 0.2 + Math.abs(d))); else autoTarget = null; }
   }
   const dir = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
-  nav.v += dir * dt * 1.4;
+  holdT = dir ? holdT + dt : 0;
+  if (holdT > 0.25) nav.v += dir * dt * 1.4;
   nav.v = Math.max(-0.5, Math.min(0.5, nav.v));                      // about two seconds from one station to the next
   held = Math.max(0, held - dt);
-  const near = Math.max(0, Math.min(NS - 1, Math.round(nav.u))), d = near - nav.u;
   if (held > 0) { nav.u = clampU(nav.u); return; }                    // a finger on the glass is in charge
-  if (!dir) {
-    nav.v *= Math.exp(-dt * 2.2);
-    if (Math.abs(d) < 0.38 && Math.abs(nav.v) < 0.4) nav.v += d * dt * 7 - nav.v * dt * 2.5;   // the dial settles onto a station
-  }
+  if (!dir || holdT <= 0.25) nav.v *= Math.exp(-dt * 2.2);            // no pull towards stations: the dial rests where you leave it
   nav.u = Math.max(-EDGE, Math.min(NS - 1 + EDGE, nav.u + nav.v * dt));
   if (nav.u <= -EDGE || nav.u >= NS - 1 + EDGE) nav.v *= -0.2;
 }
@@ -855,6 +857,7 @@ function frame(now) {
     const target = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(nav.u - i) - 0.03) / 0.27)));
     sig[i] += (target - sig[i]) * Math.min(1, freeze != null ? 1 : dt * (target > sig[i] ? 0.45 : 0.8));
     U.uSig.value[i] = sig[i]; amb = Math.max(amb, sig[i]);
+    U.uNear.value[i] = 1 - smooth(Math.min(1, Math.max(0, (Math.abs(nav.u - i) - 0.3) / 0.5)));
   }
   U.uSig.value[NS] = amb;
   U.uSignal.value = amb; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
