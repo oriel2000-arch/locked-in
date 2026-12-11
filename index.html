@@ -391,7 +391,7 @@ const hud=t=>{if(t)$('hud').textContent=t;$('hud').classList.toggle('show',!!t)}
 S.car={x:snap(.84),y:snap(4.4)};S.dir={dx:1,dy:0};S.head=Math.PI/2;S.alt=0;
 const headOf=d=>Math.atan2(d.dx,-d.dy);
 function goTo(label,st){
-  const c=S.car,b={x:snap(st.x),y:snap(st.y+.36)};
+  const c=S.car,b={x:snap(st.x),y:snap(st.y+.15)};
   const Dk=Math.hypot(b.x-c.x,b.y-c.y);
   S.hyper={a:{x:c.x,y:c.y},b,t:0,T:Math.min(16,Math.max(7,4+Dk*2.4)),peak:Math.min(112,86+Dk*6),head:Math.atan2(b.x-c.x,-(b.y-c.y)),endDir:{dx:0,dy:-1},station:st};
   hud(label);
