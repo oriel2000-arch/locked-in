@@ -53,124 +53,102 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
   <div class="fx"></div>
   <div class="tag"><b>LOCKED IN</b>Prototype · placeholder audio</div>
   <div class="chips">
-    <button class="chip" id="cruise" aria-pressed="false">Cruise</button>
-    <button class="chip" id="goBtn">Go to…</button>
     <button class="chip on" id="mapBtn" aria-pressed="true">Map</button>
     <button class="chip" id="tapesBtn">Load tapes</button>
   </div>
   <canvas id="mini" aria-label="Small map of East London showing transmitters and your position"></canvas>
   <div class="hud" id="hud"></div>
   <div class="note" id="note"></div>
-  <div class="hint">↑ ↓ drive · ← → look · or tap the arrows on the road<br>Q / E seek · [ ] fine tune · 1–6 presets</div>
+  <div class="hint">The radio drives. Seek, scan or press a preset<br>and it takes you towards the signal.</div>
 </div>
 <style>
-:root{
- --noise:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
- --brush:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='240'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.003 .85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E")}
-#dash{flex:none;position:relative;padding:14px 10px calc(14px + env(safe-area-inset-bottom));background:var(--noise),linear-gradient(#111,#070707);background-blend-mode:overlay,normal;background-size:180px,auto;border-top:1px solid #1b1b1b}
-.slot{max-width:880px;margin:0 auto;padding:5px;border-radius:12px;background:#020202;box-shadow:inset 0 8px 16px #000,0 1px 0 rgba(255,255,255,.06)}
-/* silver bezel: brushed grain blended into a top-lit gradient */
-.face{position:relative;border-radius:9px;padding:30px 16px 14px;
-  background:var(--brush),linear-gradient(180deg,#f1f2f4 0%,#c9cdd2 7%,#a7acb3 28%,#90959c 55%,#a2a7ae 82%,#62666d 100%);
-  background-blend-mode:overlay,normal;background-size:600px 240px,auto;
-  box-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(0,0,0,.55),inset 1px 0 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(0,0,0,.25),0 3px 8px rgba(0,0,0,.9);
-  display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"knob lcd" "knob ctl" "knob pre";gap:10px 16px;align-items:center}
-/* smoked gloss panel set into the bezel */
-.face::before{content:"";position:absolute;inset:8px;border-radius:6px;z-index:0;
-  background:radial-gradient(130% 55% at 50% -12%,rgba(255,255,255,.16),rgba(255,255,255,0) 62%),linear-gradient(112deg,transparent 30%,rgba(255,255,255,.045) 37%,transparent 45%),var(--noise),linear-gradient(172deg,#22304d 0%,#0e1629 38%,#090f1d 70%,#141f36 100%);
-  background-blend-mode:normal,normal,soft-light,normal;background-size:auto,auto,180px,auto;
-  box-shadow:inset 0 2px 3px rgba(0,0,0,.95),inset 0 0 0 1px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.6),0 -1px 0 rgba(0,0,0,.4)}
-.face>*{position:relative;z-index:1}
-.model{position:absolute;right:22px;top:15px;font:700 9px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.16em;color:rgba(190,205,230,.6);z-index:1}
-.silk{font:600 8.5px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.16em;color:rgba(190,205,230,.5);text-transform:uppercase}
-.ka{grid-area:knob;display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 2px 2px 4px}
-/* knob: dark well with LEDs, knurled chrome cap that turns, reflections that don't */
-.knob{width:100px;height:100px;border-radius:50%;position:relative;touch-action:none;cursor:ns-resize;
-  background:radial-gradient(circle,#05080f 0 56%,#141c2e 57%,#0a0f1b 70%,#1a2338 100%);box-shadow:inset 0 3px 6px #000,0 1px 0 rgba(255,255,255,.12)}
-.knob .cap{position:absolute;inset:17px;border-radius:50%;background:repeating-conic-gradient(#8d939b 0 2.5deg,#e1e4e8 2.5deg 5deg);box-shadow:0 5px 8px rgba(0,0,0,.85),0 1px 2px rgba(0,0,0,.9)}
-.knob .cap::before{content:"";position:absolute;inset:4px;border-radius:50%;background:repeating-radial-gradient(circle at 50% 50%,rgba(255,255,255,.07) 0 1px,rgba(0,0,0,.07) 1px 2px),radial-gradient(circle at 50% 50%,#d6d9dd,#a9aeb4)}
-.knob .cap::after{content:"";position:absolute;left:50%;top:7px;width:3px;height:11px;margin-left:-1.5px;border-radius:2px;background:#30343b;box-shadow:0 1px 0 rgba(255,255,255,.6)}
-.knob .shine{position:absolute;inset:21px;border-radius:50%;pointer-events:none;mix-blend-mode:overlay;
-  background:radial-gradient(60% 40% at 45% 18%,rgba(255,255,255,.9),rgba(255,255,255,0) 70%),conic-gradient(from 10deg,rgba(255,255,255,.0),rgba(255,255,255,.75) 8%,rgba(0,0,0,.35) 22%,rgba(255,255,255,.6) 36%,rgba(0,0,0,.3) 50%,rgba(255,255,255,.7) 62%,rgba(0,0,0,.35) 78%,rgba(255,255,255,.5) 90%,rgba(255,255,255,0))}
-.knob .dot{position:absolute;width:6px;height:6px;margin:-3px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#4a2222,#200606);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.8)}
-.on .knob .dot.lit{background:radial-gradient(circle at 35% 35%,#ffc2bb,#ff2a1f 45%,#8a0b06);box-shadow:0 0 6px rgba(255,40,30,.9)}
-.pills{display:flex;gap:6px}
-.pill,.key,.pb{position:relative;border-radius:6px;font-family:-apple-system,Helvetica,Arial,sans-serif;font-weight:700;letter-spacing:.06em;touch-action:none;transition:transform .05s,box-shadow .05s}
-.pill{height:30px;padding:0 11px;border-radius:15px;font-size:10.5px;line-height:30px;color:#e9ecf2;text-shadow:0 -1px 0 rgba(0,0,0,.6);
-  background:linear-gradient(180deg,#5d6578 0%,#394050 46%,#252a36 54%,#1b1f28 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 -1px 0 rgba(0,0,0,.5),0 2px 0 #06080d,0 3px 5px rgba(0,0,0,.7)}
-.pill.red{color:#fff;background:linear-gradient(180deg,#e0453b 0%,#b3241c 46%,#8c150f 54%,#6a0d08 100%)}
-.pill.red.idle{animation:pulse 1.6s ease-in-out infinite}
-@keyframes pulse{50%{box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 2px 0 #06080d,0 0 14px rgba(255,50,40,.85)}}
-.key{height:36px;min-width:54px;padding:0 12px;font-size:11px;line-height:36px;color:#e8ecf3;text-shadow:0 -1px 0 rgba(0,0,0,.7);
-  background:var(--noise),linear-gradient(180deg,#646b7d 0%,#3d4351 44%,#272c37 56%,#1c2029 100%);background-blend-mode:soft-light,normal;background-size:180px,auto;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.5),0 2px 0 #070910,0 3px 6px rgba(0,0,0,.75)}
-.pb{height:38px;font-size:15px;line-height:38px;color:#f6e3e1;text-shadow:0 -1px 0 rgba(0,0,0,.7);
-  background:var(--noise),linear-gradient(180deg,#9b302b 0%,#6c1a17 46%,#521210 56%,#3a0a08 100%);background-blend-mode:soft-light,normal;background-size:180px,auto;
-  box-shadow:inset 0 1px 0 rgba(255,190,180,.3),inset 0 -1px 0 rgba(0,0,0,.5),0 2px 0 #12040a,0 3px 6px rgba(0,0,0,.75)}
-.pill:active,.key:active,.pb:active{transform:translateY(2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.15),inset 0 2px 4px rgba(0,0,0,.4),0 0 0 #000,0 1px 2px rgba(0,0,0,.7)}
-.key.on{color:#a9dcff;text-shadow:0 0 6px rgba(120,190,255,.8)}
-.pb.cur{color:#fff;text-shadow:0 0 8px rgba(255,140,120,.9)}
-.key:disabled,.pill:disabled{opacity:.45;cursor:default}
-/* display: recessed glass over an unevenly backlit LCD */
-.lcd{grid-area:lcd;position:relative;height:80px;border-radius:5px;padding:8px 14px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;touch-action:none;cursor:ew-resize;overflow:hidden;
-  background:repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),radial-gradient(90% 140% at 50% 55%,#0d1838,#060b1c);
-  box-shadow:inset 0 3px 8px rgba(0,0,0,.95),0 0 0 1px #03050b,0 1px 0 rgba(255,255,255,.14);transition:box-shadow .4s}
-.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(174deg,rgba(255,255,255,.2) 0%,rgba(255,255,255,.05) 34%,rgba(255,255,255,0) 36%),linear-gradient(90deg,rgba(0,0,0,.35),transparent 12%,transparent 88%,rgba(0,0,0,.35))}
-.on .lcd{background:repeating-linear-gradient(0deg,rgba(0,0,0,.06) 0 1px,transparent 1px 3px),radial-gradient(85% 150% at 50% 50%,#4a7bff 0%,#2a58dc 42%,#1a3ca6 78%,#132d80 100%);
-  box-shadow:inset 0 3px 8px rgba(0,0,0,.75),0 0 0 1px #03050b,0 1px 0 rgba(255,255,255,.14),0 0 34px rgba(60,110,255,.32)}
-.ind{display:flex;flex-direction:column;gap:4px;font:600 10.5px/1 "Share Tech Mono",ui-monospace,monospace;letter-spacing:.06em}
-.ind span{color:rgba(160,195,255,.12);border:1px solid currentColor;border-radius:2px;padding:1px 3px;text-align:center}
+/* Faceplate: product photo (1000×321), stand-in until our own stereo is photographed. All positions are in that photo's pixels ÷ 10 = cqw */
+#dash{flex:none;position:relative;padding:12px 8px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(#0e0e0e,#050505);border-top:1px solid #1b1b1b}
+.face{position:relative;width:min(100%,760px,calc((100vh - 260px) * 3.1));margin:0 auto;aspect-ratio:1000/321;container-type:inline-size;border-radius:1.2cqw;box-shadow:0 1.4cqw 3cqw rgba(0,0,0,.85)}
+.face>img{position:absolute;inset:0;width:100%;height:100%;display:block;filter:brightness(.55) saturate(.85);transition:filter .4s;pointer-events:none;border-radius:inherit}
+.face.on>img{filter:none}
+.hs{position:absolute;border-radius:1cqw;touch-action:none}
+.hs:hover{background:rgba(160,200,255,.08)}
+.hs:active,.hs.down{background:rgba(160,200,255,.18);box-shadow:inset 0 .3cqw .8cqw rgba(0,0,0,.6)}
+.hs:disabled{cursor:default;background:none}
+#power{left:23.7cqw;top:7.5cqw;width:5.8cqw;height:2.8cqw}
+#power.idle{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 1.6cqw rgba(255,60,40,.9);background:rgba(255,60,40,.18)}}
+#seekU{left:28.5cqw;top:13cqw;width:4.3cqw;height:4.8cqw}
+#seekD{left:28.5cqw;top:18.2cqw;width:4.3cqw;height:4.8cqw}
+#scan{left:24cqw;top:25.2cqw;width:6cqw;height:3.1cqw}
+#ame{left:7.5cqw;top:11.7cqw;width:5cqw;height:3.5cqw}
+#infoBtn{left:7.2cqw;top:17cqw;width:5cqw;height:3.3cqw}
+#scan.on{box-shadow:0 0 1.4cqw rgba(120,190,255,.9);background:rgba(120,190,255,.15)}
+/* volume: the photo's own knob, cut out and turned */
+.knob{position:absolute;left:14.4cqw;top:12.15cqw;width:11.2cqw;height:11.2cqw;border-radius:50%;touch-action:none;cursor:ns-resize}
+.knob .cap{position:absolute;inset:0;border-radius:50%;background:url(faceplate.png) no-repeat;background-size:100cqw auto;background-position:-14.4cqw -12.15cqw;filter:brightness(.55) saturate(.85);transition:filter .4s}
+.on .knob .cap{filter:none}
+.knob .dot{display:none}
+/* live display laid over the photo's LCD */
+.lcd{position:absolute;left:37.6cqw;top:9.8cqw;width:43.9cqw;height:11cqw;border-radius:.6cqw;padding:.8cqw 1.6cqw;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:1.4cqw;touch-action:none;cursor:ew-resize;overflow:hidden;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),radial-gradient(90% 140% at 50% 55%,#0b1636,#050a1a);box-shadow:inset 0 .3cqw .8cqw rgba(0,0,0,.95),0 0 0 .15cqw #02040a}
+.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(174deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,.04) 34%,rgba(255,255,255,0) 36%)}
+.on .lcd{background:repeating-linear-gradient(0deg,rgba(0,0,0,.06) 0 1px,transparent 1px 3px),radial-gradient(85% 150% at 50% 50%,#3f72f2 0%,#2656d6 45%,#1a3ca6 80%,#132d80 100%);box-shadow:inset 0 .3cqw .8cqw rgba(0,0,0,.7),0 0 0 .15cqw #02040a,0 0 3cqw rgba(60,110,255,.35)}
+.ind{display:flex;flex-direction:column;gap:.5cqw;font:600 1.15cqw/1 "Share Tech Mono",ui-monospace,monospace;letter-spacing:.06em}
+.ind span{color:rgba(160,195,255,.12);border:1px solid currentColor;border-radius:2px;padding:.15cqw .35cqw;text-align:center}
 .on .ind span{color:rgba(20,40,110,.55)}
 .on .ind span.lit{color:#eaf7ff;text-shadow:0 0 5px rgba(220,240,255,.85)}
 .segw{position:relative;text-align:right;overflow:hidden}
-.seg,.ghost{font:clamp(26px,6.4vw,40px)/1 "DSEG14","Share Tech Mono",ui-monospace,monospace;white-space:pre}
+.seg,.ghost{font:4.6cqw/1 "DSEG14","Share Tech Mono",ui-monospace,monospace;white-space:pre}
 .ghost{position:absolute;right:0;top:0;color:rgba(160,195,255,.07)}
 .on .ghost{color:rgba(10,30,100,.28)}
 .seg{position:relative;color:transparent}
 .on .seg{color:#eef9ff;text-shadow:0 0 2px rgba(255,255,255,.6),0 0 10px rgba(200,230,255,.7)}
-.right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-.bars{display:flex;align-items:flex-end;gap:3px;height:22px}
-.bars i{width:5px;background:rgba(160,195,255,.1);border-radius:1px}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:.6cqw}
+.bars{display:flex;align-items:flex-end;gap:.3cqw;height:2.4cqw}
+.bars i{width:.55cqw;background:rgba(160,195,255,.1);border-radius:1px}
 .on .bars i{background:rgba(10,30,100,.3)}
 .on .bars i.lit{background:#eaf7ff;box-shadow:0 0 5px rgba(220,240,255,.8)}
-.mhz{font:600 10.5px/1 "Share Tech Mono",monospace;color:rgba(160,195,255,.12);letter-spacing:.08em}
+.mhz{font:600 1.15cqw/1 "Share Tech Mono",monospace;color:rgba(160,195,255,.12);letter-spacing:.08em}
 .on .mhz{color:#eaf7ff}
-.ctl{grid-area:ctl;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.ctl .silk{margin-left:auto}
-.prew{grid-area:pre;display:flex;flex-direction:column;gap:5px}
-.pre{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
-@media(max-width:600px){
-  .face{grid-template-areas:"lcd lcd" "knob ctl" "pre pre";padding:30px 13px 13px}
-  .knob{width:74px;height:74px}.knob .cap{inset:12px}.knob .shine{inset:16px}
-  .ka{flex-direction:row;padding:0;gap:8px}.pills{flex-direction:column}
-  .ctl{gap:6px}.ctl .silk{display:none}.key{min-width:0;flex:1 1 40%;padding:0 6px}
-  .lcd{height:74px;padding:6px 10px;gap:8px}
-}
+/* presets: invisible pads over the photo's rubber buttons */
+#pre{position:absolute;inset:0;pointer-events:none}
+#pre .pb{position:absolute;top:25cqw;height:3cqw;pointer-events:auto;border-radius:.8cqw;color:transparent;font-size:0;touch-action:none}
+#pre .pb:hover{background:rgba(255,160,150,.08)}
+#pre .pb:active{background:rgba(255,160,150,.2);box-shadow:inset 0 .3cqw .8cqw rgba(0,0,0,.6)}
+#pre .pb.cur{box-shadow:0 0 1.4cqw rgba(255,90,70,.85)}
+#pre .pb:nth-child(1){left:39cqw;width:6.5cqw}#pre .pb:nth-child(2){left:45.7cqw;width:6.3cqw}#pre .pb:nth-child(3){left:52.7cqw;width:5.6cqw}
+#pre .pb:nth-child(4){left:59.2cqw;width:5.6cqw}#pre .pb:nth-child(5){left:65.7cqw;width:5.8cqw}#pre .pb:nth-child(6){left:72.5cqw;width:6cqw}
+.legend{max-width:760px;margin:8px auto 0;font-size:11.5px;color:#5d5953;text-align:center}
+/* phones: the photo's buttons are too small to hit, so a plain strip carries the same controls */
+.strip{display:none;max-width:980px;margin:10px auto 0;gap:6px;flex-wrap:wrap}
+.strip button{flex:1 1 0;height:40px;border-radius:6px;background:linear-gradient(#2c313c,#1a1d24);border:1px solid #2f3440;color:#cfd6e2;font:700 12px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.04em}
+.strip button:active{transform:translateY(1px);background:#15181e}
+.strip .p{background:linear-gradient(#6c1a17,#3a0a08);border-color:#5a1714;color:#f6e3e1}
+@media(max-width:700px){.strip{display:flex}.legend{display:none}}
 </style>
 <div id="dash">
- <div class="slot">
   <div class="face" id="stereo">
-    <div class="model">SB-95 · FM STEREO · 4×40W</div>
-    <div class="ka">
-      <div class="knob" id="vol" tabindex="0" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><div class="cap" id="cap"></div><div class="shine"></div></div>
-      <div class="pills"><button class="pill red idle" id="power" aria-pressed="false">PWR</button><button class="pill" id="infoBtn" disabled>INFO</button></div>
-    </div>
+    <img src="faceplate.png" alt="Car stereo faceplate">
+    <button class="hs idle" id="power" aria-label="Power" aria-pressed="false"></button>
+    <button class="hs" id="ame" aria-label="Auto memory: store stations you can hear"></button>
+    <button class="hs" id="infoBtn" aria-label="Station info" disabled></button>
+    <button class="hs" id="seekU" aria-label="Seek up. Hold to tune up"></button>
+    <button class="hs" id="seekD" aria-label="Seek down. Hold to tune down"></button>
+    <button class="hs" id="scan" aria-label="Scan" aria-pressed="false"></button>
+    <div class="knob" id="vol" tabindex="0" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><div class="cap" id="cap"></div></div>
     <div class="lcd" id="lcd" role="slider" tabindex="0" aria-label="Fine tuning: drag to tune" aria-valuemin="87.5" aria-valuemax="108">
       <div class="ind"><span class="lit">FM1</span><span id="pInd">P-</span><span id="st">ST</span></div>
       <div class="segw"><span class="ghost" aria-hidden="true">888.8</span><span class="seg" id="seg">88.8</span></div>
-      <div class="right"><div class="bars" id="bars"><i style="height:5px"></i><i style="height:9px"></i><i style="height:13px"></i><i style="height:17px"></i><i style="height:22px"></i></div><div class="mhz">MHz</div></div>
+      <div class="right"><div class="bars" id="bars"><i style="height:20%"></i><i style="height:40%"></i><i style="height:60%"></i><i style="height:80%"></i><i style="height:100%"></i></div><div class="mhz">MHz</div></div>
     </div>
-    <div class="ctl">
-      <button class="key" id="seekD" aria-label="Seek down. Hold to tune down">◀◀</button>
-      <button class="key" id="seekU" aria-label="Seek up. Hold to tune up">▶▶</button>
-      <button class="key" id="scan" aria-pressed="false">SCAN</button>
-      <button class="key" id="ame">AME</button>
-      <span class="silk">Seek · hold to tune</span>
-    </div>
-    <div class="prew"><div class="pre" id="pre"></div><span class="silk">Preset · hold to memorise</span></div>
+    <div id="pre"></div>
   </div>
- </div>
+  <div class="legend">SRC power · ▶▶ / ◀◀ find the next station and drive to it · ▶II scan: tour the stations · 1–6 drive to a saved station (hold to save) · FM auto-memory · AM info · knob volume</div>
+  <div class="strip">
+    <button data-act="pwr">PWR</button><button data-act="sd">◀◀</button><button data-act="su">▶▶</button><button data-act="scan">SCAN</button><button data-act="ame">AME</button><button data-act="info">INFO</button>
+  </div>
+  <div class="strip">
+    <button class="p" data-act="p0">1</button><button class="p" data-act="p1">2</button><button class="p" data-act="p2">3</button><button class="p" data-act="p3">4</button><button class="p" data-act="p4">5</button><button class="p" data-act="p5">6</button>
+  </div>
 </div>
+
 <style>
 .sheet{position:fixed;left:50%;bottom:220px;transform:translateX(-50%);width:min(440px,calc(100% - 24px));background:rgba(12,14,20,.97);border:1px solid #2a3040;border-radius:10px;padding:18px 18px 16px;box-shadow:0 20px 50px rgba(0,0,0,.7);display:none;z-index:5}
 .sheet.open{display:block}
@@ -191,10 +169,6 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid #7cc4ff;outline-
   <p style="margin:0 0 6px">Swap the placeholder loops for real recordings (MP3, M4A or WAV). Files stay on this device. Nothing is uploaded.</p>
   <div id="tapeRows"></div>
 </div>
-<div class="sheet" id="dest" role="dialog" aria-label="Go to"><button class="x" data-close>×</button>
-  <h2>Go to</h2>
-  <p style="margin:0">Hyperlapse across East London. The radio follows you the whole way.</p>
-  <div class="dlist" id="dlist"></div>
 </div>
 
 </div>
@@ -329,12 +303,12 @@ function startSeek(dir,mode){
 }
 function stopSeek(){if(S.seek){S.seek=null;S.msgUntil=0}}
 function seekTick(dt,now){
-  const k=S.seek;if(!k){if(S.scan&&now>S.scanUntil)startSeek(1,'scan');return}
+  const k=S.seek;if(!k){if(S.scan&&!S.hyper&&now>S.scanUntil)startSeek(1,'scan');return}
   k.acc+=dt;const per=k.mode==='ame'?.012:.03;
   while(k.acc>=per&&S.seek){k.acc-=per;k.steps++;
     let f=r1(S.freq+k.dir*.1);if(f>HI)f=LO;if(f<LO)f=HI;S.freq=f;
-    if(k.mode==='ame'){if(hitAt(f))k.found.push(f);if(f>=HI||k.steps>206){finishAME(k.found);return}continue}
-    if(hitAt(f)){S.seek=null;S.msgUntil=0;if(S.scan)S.scanUntil=now+5000;return}
+    if(k.mode==='ame'){if(stationAt(f))k.found.push(f);if(f>=HI||k.steps>206){finishAME(k.found);return}continue}
+    if(stationAt(f)){S.seek=null;S.msgUntil=0;if(!homeIn()&&S.scan)S.scanUntil=now+25000;return}
     if(k.steps>=206){S.seek=null;S.freq=k.from;S.scan=false;paintKeys();flash('NO SIGNAL',1.8);return}
   }
 }
@@ -353,7 +327,7 @@ function renderPresets(){
     b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();recall(i)}});
   });
 }
-function recall(i){if(!S.on)return;const p=S.presets[i];if(p==null){flash('P'+(i+1)+' --',1.4);return}setFreq(p);flash('P'+(i+1)+' '+p.toFixed(1),.9)}
+function recall(i){if(!S.on)return;const p=S.presets[i];if(p==null){flash('P'+(i+1)+' --',1.4);return}setFreq(p);flash('P'+(i+1)+' '+p.toFixed(1),.9);homeIn()}
 function paintKeys(){$('scan').classList.toggle('on',S.scan);$('scan').setAttribute('aria-pressed',S.scan)}
 
 /* ---------- display ---------- */
@@ -373,13 +347,17 @@ function paintLCD(now){
   const dots=document.querySelectorAll('.knob .dot'),lit=Math.round(S.vol*dots.length);dots.forEach((d,i)=>d.classList.toggle('lit',i<lit));
 }
 
+/* ---------- radio-driven navigation ---------- */
+const stationAt=f=>STATIONS.find(s=>Math.abs(s.freq-f)<.05);
+function homeIn(){const s=stationAt(S.freq);if(!s||!S.on||!pano)return false;if(strength(dist(s),s)>=s.cap*.75)return false;goTo('TUNING IN  ·  '+s.freq.toFixed(1),s.lat,s.lng);return true}
+
 /* ---------- street view ---------- */
 let G=null,pano=null,sv=null;
 const note=t=>{$('note').textContent=t;$('note').classList.toggle('show',!!t)};
 const hud=t=>{if(t)$('hud').textContent=t;$('hud').classList.toggle('show',!!t)};
 window.initSV=()=>{
   G=google.maps;
-  pano=new G.StreetViewPanorama($('sv'),{position:START,pov:{heading:60,pitch:0},zoom:0,disableDefaultUI:true,linksControl:true,clickToGo:true,keyboardShortcuts:false,showRoadLabels:false,motionTracking:false,motionTrackingControl:false,addressControl:false,fullscreenControl:false,panControl:false,zoomControl:false,enableCloseButton:false,imageDateControl:false});
+  pano=new G.StreetViewPanorama($('sv'),{position:START,pov:{heading:60,pitch:0},zoom:0,disableDefaultUI:true,linksControl:false,clickToGo:false,keyboardShortcuts:false,showRoadLabels:false,motionTracking:false,motionTrackingControl:false,addressControl:false,fullscreenControl:false,panControl:false,zoomControl:false,enableCloseButton:false,imageDateControl:false});
   sv=new G.StreetViewService();
   pano.addListener('position_changed',()=>{const p=pano.getPosition();if(!p)return;const t=toXY(p.lat(),p.lng());if(Math.hypot(t.x-S.car.x,t.y-S.car.y)>1.5)S.car={...t};S.tgt=t});
 };
@@ -400,27 +378,27 @@ function headTick(dt){
 }
 function keysTick(dt,now){
   if(!pano)return;const k=S.keys;
-  if((k.ArrowUp||k.w)&&now>S.keyNext){stopCruise();stepDir(false);S.keyNext=now+450}
-  if((k.ArrowDown||k.s)&&now>S.keyNext){stopCruise();stepDir(true);S.keyNext=now+450}
+  if((k.ArrowUp||k.w)&&now>S.keyNext){S.cruiseNext=now+5000;stepDir(false);S.keyNext=now+450}
+  if((k.ArrowDown||k.s)&&now>S.keyNext){S.cruiseNext=now+5000;stepDir(true);S.keyNext=now+450}
   const turn=(k.ArrowRight||k.d?1:0)-(k.ArrowLeft||k.a?1:0);
   if(turn){S.headTarget=null;const p=pano.getPov();pano.setPov({heading:p.heading+turn*75*dt,pitch:p.pitch})}
 }
 function cruiseTick(now){
-  if(!S.cruise||!pano||S.hyper||now<S.cruiseNext)return;S.cruiseNext=now+1150;
+  if(!S.on||!pano||S.hyper||now<S.cruiseNext)return;S.cruiseNext=now+1150;
   if(!stepDir(false)){const links=(pano.getLinks()||[]).filter(Boolean);
     if(links.length){const h=pano.getPov().heading;let b=links[0];links.forEach(l=>{if(ang(l.heading,h)<ang(b.heading,h))b=l});S.headTarget=b.heading}}
 }
 const stopCruise=()=>{if(S.cruise){S.cruise=false;paintCruise()}};
-function paintCruise(){$('cruise').classList.toggle('on',S.cruise);$('cruise').setAttribute('aria-pressed',S.cruise)}
+function paintCruise(){}
 
 /* hyperlapse: sample a line every 50 m, snap each point to the nearest Street View photo, play them fast */
 const meta=pt=>new Promise(r=>{try{sv.getPanorama({location:pt,radius:70,source:G.StreetViewSource.OUTDOOR,preference:G.StreetViewPreference.NEAREST},(d,st)=>r(st==='OK'&&d&&d.location?{pano:d.location.pano,lat:d.location.latLng.lat(),lng:d.location.latLng.lng()}:null))}catch(e){r(null)}});
 async function goTo(name,lat,lng){
   if(!pano||!sv)return;stopCruise();
   const p=pano.getPosition(),a={lat:p.lat(),lng:p.lng()},b={lat,lng},A=toXY(a.lat,a.lng),B=toXY(lat,lng);
-  const n=Math.max(2,Math.ceil(Math.hypot(B.x-A.x,B.y-A.y)/.05));
+  const D=Math.hypot(B.x-A.x,B.y-A.y),n=Math.max(2,Math.ceil(D/Math.max(.05,D/70)));
   const pts=Array.from({length:n+1},(_,i)=>({lat:a.lat+(b.lat-a.lat)*i/n,lng:a.lng+(b.lng-a.lng)*i/n}));
-  const H={name,pts,res:new Array(pts.length),i:1,next:0,cur:null,path:[toXY(a.lat,a.lng)]};S.hyper=H;hud('→  '+name.toUpperCase());
+  const H={name,label:name,pts,res:new Array(pts.length),i:1,next:0,cur:null,path:[toXY(a.lat,a.lng)]};S.hyper=H;hud(name);
   let k=1;const worker=async()=>{while(k<pts.length&&S.hyper===H){const j=k++;H.res[j]=await meta(pts[j])}};
   Promise.all([1,2,3,4,5,6].map(worker));
 }
@@ -428,7 +406,7 @@ function hyperTick(now){
   const H=S.hyper;if(!H||now<H.next)return;
   let j=H.i;
   while(j<H.pts.length){if(H.res[j]===undefined)return;const r=H.res[j];if(r&&(!H.cur||r.pano!==H.cur.pano))break;j++}
-  if(j>=H.pts.length){S.hyper=null;hud(H.name.toUpperCase());setTimeout(()=>{if(!S.hyper)hud(null)},1600);return}
+  if(j>=H.pts.length){S.hyper=null;if(S.scan)S.scanUntil=now+25000;S.cruiseNext=now+1500;hud('LOCKED IN');setTimeout(()=>{if(!S.hyper)hud(null)},1600);return}
   const r=H.res[j];H.i=j+1;
   const nx=H.res.slice(j+1).find(x=>x&&x.pano!==r.pano)||H.pts.at(-1);
   pano.setPano(r.pano);S.headTarget=headingTo(r,nx);H.cur=r;H.path.push(toXY(r.lat,r.lng));H.next=now+330;
@@ -468,7 +446,7 @@ function frame(now){const dt=Math.min(.1,(now-last)/1000);last=now;
 let ld=null;const lcd=$('lcd');
 lcd.addEventListener('pointerdown',e=>{if(!S.on)return;lcd.setPointerCapture(e.pointerId);ld={x:e.clientX,f:S.freq}});
 lcd.addEventListener('pointermove',e=>{if(ld)setFreq(ld.f+(e.clientX-ld.x)/80)});
-const lcdUp=()=>{if(!ld)return;ld=null;const s=STATIONS.find(s=>Math.abs(s.freq-S.freq)<.07&&strength(dist(s),s)>=SEEK_MIN);if(s)setFreq(s.freq)};
+const lcdUp=()=>{if(!ld)return;ld=null;const s=STATIONS.find(s=>Math.abs(s.freq-S.freq)<.07);if(s){setFreq(s.freq);homeIn()}};
 lcd.addEventListener('pointerup',lcdUp);lcd.addEventListener('pointercancel',lcdUp);
 lcd.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){setFreq(S.freq-.05);e.preventDefault();e.stopPropagation()}if(e.key==='ArrowRight'){setFreq(S.freq+.05);e.preventDefault();e.stopPropagation()}});
 $('dash').addEventListener('wheel',e=>{if(!S.on)return;e.preventDefault();setFreq(S.freq+(e.deltaY+e.deltaX)/800)},{passive:false});
@@ -501,7 +479,6 @@ window.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('inp
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(e.key)){if(!S.keys[e.key]&&(e.key==='ArrowUp'||e.key==='w'||e.key==='ArrowDown'||e.key==='s'))S.keyNext=0;S.keys[e.key]=true;e.preventDefault()}});
 window.addEventListener('keyup',e=>{S.keys[e.key]=false});
 window.addEventListener('blur',()=>{S.keys={}});
-$('cruise').onclick=()=>{S.cruise=!S.cruise;S.cruiseNext=0;paintCruise()};
 $('mapBtn').onclick=()=>{S.map=!S.map;$('mini').classList.toggle('off',!S.map);$('mapBtn').classList.toggle('on',S.map);$('mapBtn').setAttribute('aria-pressed',S.map);if(S.map)sizeMini()};
 
 /* ---------- sheets ---------- */
@@ -520,10 +497,10 @@ function renderTapes(){
     catch(err){lab.firstChild.nodeValue='Couldn’t read that file'}})
 }
 
-$('dlist').innerHTML=PLACES.map((p,i)=>`<button data-i="${i}">${esc(p[0])}</button>`).join('');
-$('dlist').querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=PLACES[+b.dataset.i];show(null);goTo(p[0],p[1],p[2])});
-$('goBtn').onclick=()=>{if(!pano){note('Street View is still loading.');setTimeout(()=>note(null),1500);return}show('dest')};
 
+/* ---------- phone strip ---------- */
+document.querySelectorAll('[data-act]').forEach(b=>b.addEventListener('click',()=>{const a=b.dataset.act;
+  if(a==='pwr')$('power').click();else if(a==='su')startSeek(1);else if(a==='sd')startSeek(-1);else if(a==='scan')$('scan').click();else if(a==='ame')$('ame').click();else if(a==='info'){if(!$('infoBtn').disabled)$('infoBtn').click()}else recall(+a.slice(1))}));
 /* ---------- start ---------- */
 new ResizeObserver(sizeMini).observe(mc);
 renderPresets();setVol(S.vol);sizeMini();paintPower();paintLCD(performance.now());requestAnimationFrame(frame);
