@@ -1,0 +1,14 @@
+{
+  "sky": "#0F1626",
+  "horizon": "#4E3A33",
+  "concrete": "#1A1712",
+  "shadow": "#0B0C10",
+  "asphalt": "#151412",
+  "streetlamp": "#FF922B",
+  "amber": "#FFA847",
+  "orange": "#FF7A33",
+  "red": "#E0473D",
+  "pink": "#C44D68",
+  "television": "#BFD6FF",
+  "beacon": "#FF3026"
+}

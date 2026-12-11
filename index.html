@@ -393,17 +393,17 @@ const headOf=d=>Math.atan2(d.dx,-d.dy);
 function goTo(label,st){
   const c=S.car,b={x:snap(st.x),y:snap(st.y+.36)};
   const Dk=Math.hypot(b.x-c.x,b.y-c.y);
-  S.hyper={a:{x:c.x,y:c.y},b,t:0,T:Math.min(14,Math.max(5,3+Dk*2.2)),peak:Math.min(260,Math.max(80,60+Dk*40)),head:Math.atan2(b.x-c.x,-(b.y-c.y)),endDir:{dx:0,dy:-1},station:st};
+  S.hyper={a:{x:c.x,y:c.y},b,t:0,T:Math.min(16,Math.max(7,4+Dk*2.4)),peak:Math.min(112,86+Dk*6),head:Math.atan2(b.x-c.x,-(b.y-c.y)),endDir:{dx:0,dy:-1},station:st};
   hud(label);
 }
 function moveCar(dt){
   const c=S.car,px=c.x,py=c.y;
   if(S.hyper){
     const H=S.hyper;H.t+=dt;const u=Math.min(1,H.t/H.T),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
-    c.x=H.a.x+(H.b.x-H.a.x)*e;c.y=H.a.y+(H.b.y-H.a.y)*e;S.alt=Math.sin(Math.PI*u)*H.peak;S.head=u<.85?H.head:headOf(H.endDir);
+    c.x=H.a.x+(H.b.x-H.a.x)*e;c.y=H.a.y+(H.b.y-H.a.y)*e;const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};S.alt=H.peak*ss(0,.3,u)*(1-ss(.6,1,u));S.head=u<.85?H.head:headOf(H.endDir);
     if(u>=1){S.hyper=null;S.alt=0;S.dir=H.endDir;S.head=headOf(S.dir);if(S.scan)S.scanUntil=performance.now()+25000;hud('LOCKED IN');setTimeout(()=>{if(!S.hyper)hud(null)},1600)}
   }else{
-    const v=(S.on?.011:.005)*dt,nx=c.x+S.dir.dx*v,ny=c.y+S.dir.dy*v;
+    const v=(S.on?.0062:.0035)*dt,nx=c.x+S.dir.dx*v,ny=c.y+S.dir.dy*v;
     const crossed=S.dir.dx?Math.floor(c.x/GRID)!==Math.floor(nx/GRID):Math.floor(c.y/GRID)!==Math.floor(ny/GRID);
     c.x=nx;c.y=ny;
     if(crossed){
