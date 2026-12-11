@@ -164,13 +164,13 @@ slab.forEach(F => {
   for (let c = 0; c <= bays; c++) fragV(F, -F.len / 2 + c * bw, BASE, TH, 0.2, 3, 0.06, ORDER.edge, 0.9, 0.42);
   if (!gable) for (let f = 0; f <= FLOORS; f++) for (let c = 0; c <= bays; c++) if (rnd() < 0.5) pt(...at(F, -F.len / 2 + c * bw, BASE + f * FH, 0.25), dim, 3, 0.11, ORDER.edge, MK.cross, [0, 0, 0], 0.6);
   // the corner: a strong vertical
-  fragV(F, -F.len / 2, 0, TH + 1, 0.3, 3, 0.15, ORDER.edge, 0.9, 0.85);
+  fragV(F, -F.len / 2, 0, TH + 1, 0.3, 5, 0.17, ORDER.edge, 0.9, 0.95);
   // concrete: the blank gables take the full sodium wash; the long faces only between window rows
   const skip = gable ? null : (u, y) => { const r = (y - BASE) % FH; return y > BASE && r > 0.7 && r < 2.35 && Math.abs(((u + F.len / 2) % bw) - bw / 2) < bw / 2 - 0.3; };
   wash(F, -F.len / 2, F.len / 2, BASE, TH, 0, gable ? (u, y) => 0.7 * Math.exp(-y / 20) + 0.05 : lampWash, skip);
 });
 // roof: broken parapet, lift motor room, TV aerials
-slab.forEach(F => fragH(F, -F.len / 2, F.len / 2, TH + 1, 0, 6, 0.09, ORDER.roof, 0.9, 0.7));
+slab.forEach(F => fragH(F, -F.len / 2, F.len / 2, TH + 1, 0, 5, 0.12, ORDER.roof, 0.9, 0.9));
 box(-TW / 6, 0, 6, 5).forEach(F => { fragH(F, -F.len / 2, F.len / 2, TH + 3.6, 0, 6, 0.07, ORDER.roof, 0.8, 0.6); fragV(F, -F.len / 2, TH, TH + 3.6, 0, 6, 0.07, ORDER.roof, 0.8, 0.8); });
 for (let i = 0; i < Math.floor(TW / 4.5); i++) { const x = -TW / 2 + 2 + i * 4 + rnd() * 2, z = -4 + rnd() * 8, hh = 1.5 + rnd() * 2;
   fragV({ c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] }, 0, TH, TH + hh, 0, 6, 0.08, ORDER.roof, 0.6, 1);
@@ -182,7 +182,7 @@ if (P.svc) {
 mid = (SX + SW / 2 - TW / 2) / 2;
 const svc = box(SX, 0, SW, SD);
 svc.forEach(F => {
-  fragV(F, -F.len / 2, 0, SH - 4, 0.2, 3, 0.14, ORDER.edge, 0.9, 0.8);
+  fragV(F, -F.len / 2, 0, SH - 4, 0.2, 5, 0.15, ORDER.edge, 0.9, 0.92);
   wash(F, -F.len / 2, F.len / 2, 0, SH - 4, 0, (u, y) => 0.6 * Math.exp(-y / 18) + 0.05, F.name === 'front' ? (u) => Math.abs(u) < 1.2 : null);
   if (F.name === 'front') {
     for (const u of [-1.05, 1.05]) fragV(F, u, 1, SH - 5, 0.1, 3, 0.12, ORDER.edge, 0.9, 0.85);
@@ -234,11 +234,11 @@ function frameGrid(F, y0, y1, fh, bays, o = {}) {
   for (let y = y0; y <= y1 + 0.01; y += fh) fragH(F, -F.len / 2, F.len / 2, y, 0.15, 2, o.sb ?? 0.075, ORDER.slab, 0.9, o.sk ?? 0.5);
   for (let c = 0; c <= bays; c++) fragV(F, -F.len / 2 + c * bw, y0, y1, 0.2, 3, o.fb ?? 0.06, ORDER.edge, 0.9, o.fk ?? 0.42);
   if (o.nodes) for (let y = y0; y <= y1 + 0.01; y += fh) for (let c = 0; c <= bays; c++) if (rnd() < o.nodes) pt(...at(F, -F.len / 2 + c * bw, y, 0.25), dim, 3, 0.11, ORDER.edge, MK.cross, [0, 0, 0], 0.6);
-  fragV(F, -F.len / 2, o.corner0 ?? 0, y1 + 1, 0.3, 3, 0.15, ORDER.edge, 0.9, 0.85);
+  fragV(F, -F.len / 2, o.corner0 ?? 0, y1 + 1, 0.3, 5, 0.17, ORDER.edge, 0.9, 0.95);   // the corner, firm enough to hold the silhouette
 }
 const washUp = (k = 0.55, fall = 13, base = 0.06) => (u, y) => k * Math.exp(-y / fall) + base;
 const bandSkip = (B, fh) => (u, y) => { const r = (y - B) % fh; return y > B && r > 0.75 && r < 2.25; };
-function roofline(faces, y) { faces.forEach(F => fragH(F, -F.len / 2, F.len / 2, y, 0, 6, 0.09, ORDER.roof, 0.9, 0.7)); }
+function roofline(faces, y) { faces.forEach(F => fragH(F, -F.len / 2, F.len / 2, y, 0, 5, 0.12, ORDER.roof, 0.9, 0.9)); }
 function plant(cx, cz, w, d, y, h) { box(cx, cz, w, d).forEach(F => { fragH(F, -F.len / 2, F.len / 2, y + h, 0, 6, 0.08, ORDER.roof, 0.8, 0.7); fragV(F, -F.len / 2, y, y + h, 0, 6, 0.08, ORDER.roof, 0.8, 0.8); }); }
 function mast(x, z, y, h) { for (let k = 0; k < h; k++) pt(x, y + k + 0.5, z, dim, 6, 0.1, ORDER.roof, MK.dash, [0, 1, 0], 0.9); }
 const FACE = (cx, cz, nx, nz) => ({ c: [cx, 0, cz], u: [-nz, 0, nx], n: [nx, 0, nz] });
@@ -289,7 +289,7 @@ TYPES.cluster = P => {
       }
       if (f0 < s.n) {
         const yb = B + f0 * FH;
-        fragV(F, -F.len / 2, f0 ? yb : 0, TH + 1, 0.3, 3, 0.15, ORDER.edge, 0.9, 0.85);
+        fragV(F, -F.len / 2, f0 ? yb : 0, TH + 1, 0.3, 5, 0.17, ORDER.edge, 0.9, 0.95);
         if (side) wash(F, -F.len / 2, F.len / 2, yb, TH, 0, washUp(0.6, 22, 0.05), (u) => Math.abs(u) < 0.7);
         else for (let y = yb; y <= TH; y += FH) fragH(F, -F.len / 2, F.len / 2, y, 0.15, 2, 0.06, ORDER.slab, 0.9, 0.4);
       }
@@ -359,7 +359,7 @@ TYPES.twin = P => {
   roofline(L, TH + 0.8); roofline(R, TH + 0.8);
   const core = box(0, -2, 6, 6);
   core.forEach(F => {
-    fragV(F, -F.len / 2, 0, coreH, 0.2, 3, 0.14, ORDER.edge, 0.9, 0.85);
+    fragV(F, -F.len / 2, 0, coreH, 0.2, 5, 0.15, ORDER.edge, 0.9, 0.92);
     wash(F, -3, 3, 0, coreH, 0, washUp(0.6, 18, 0.05));
     if (F.name === 'front' || F.name === 'back') for (let k = 0; k < 26; k++) windowAt(F, [-1.5, 0, 1.5][k % 3], 3 + rnd() * (coreH - 6), 0.25, 1.1, 0.1, 0.6, { col: C('sodium'), b0: 0.2, b1: 0.3 });   // slit windows
   });
