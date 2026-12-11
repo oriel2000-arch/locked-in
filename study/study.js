@@ -465,11 +465,11 @@ return { beacon: place(R0.beacon), mid: place([R0.mid, 0, 0]), TH, size: Math.ma
    Stand-in towers for now; each will get its own architecture.
    ===================================================================== */
 const STATIONS = [   // the stations, in dial order; positions along the walk are set after sorting
-  { f: 89.4, name: 'London Underground', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
+  { f: 101.8, name: 'Freek FM', tape: 'tapes/freek.mp3', credit: 'DJ Karl Tuff Enuff Brown · Old school house & garage · 1997', site: { type: 'point', lit: 1.1, rot: 0.4, x: 0, z: 0, low: [[-70, -30, 54, 3, true, 0.3], [36, 46, 60, 2, true, 0.25]] } },
   { f: 92.3, name: 'Déjà Vu FM', tape: 'tapes/deja.mp3', credit: 'DJs Poisonous V & Mickey Style Lewis · MC Darkie · July 1998', site: { type: 'cluster', lit: 1.05, rot: -0.3, x: 420, z: -110, low: [[24, 26, 60, 3, true, 0.32], [-80, 30, 50, 3, false, 0.28]] } },
   { f: 94.5, name: 'Kool FM', tape: 'tapes/kool.mp3', credit: 'DJ Trend · Skibadee, Shabba D, Shockin B · December 1997', site: { type: 'slab', TW: 30, TD: 12, FLOORS: 24, svc: true, balc: 0.88, lit: 1, rot: -0.15, x: 840, z: 30,
       lamps: [[-24, 21], [4, 25], [31, 19], [-48, 42], [-74, 60], [42, -22], [57, 30]], low: [[-75, -34, 72, 4, true, 0.3], [48, -64, 66, 5, false, 0.28]] } },
-  { f: 96.6, name: 'Heat FM', site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
+  { f: 96.6, name: 'Heat FM', loop: { style: 'garage', bpm: 132, bass: [0, 5, 3, 0, -2, 0, 3, -5], root: 117 }, site: { type: 'deck', lit: 0.95, rot: 0.2, x: 1260, z: -60, lamps: [[-30, 20], [-12, 22], [12, 22], [30, 20], [-4, 50], [4, -40]], low: [[-90, 34, 50, 2, true, 0.25]] } },
   { f: 92.5, name: 'Weekend Rush', tape: 'tapes/rush.mp3', credit: 'DJ Red Ant · Hardcore anthems · 1992', site: { type: 'twin', lit: 1, rot: -0.1, x: 1680, z: 90, low: [[-70, -40, 50, 3, true, 0.28], [50, 40, 40, 2, true, 0.3]] } },
   { f: 100.3, name: 'Rinse FM', tape: 'tapes/rinse.mp3', credit: 'Tubby · Newham Generals, Dizzee Rascal, Esco · January 2006', site: { type: 'system', lit: 1.9, rot: 0.3, x: 2100, z: -30, low: [[-80, 30, 60, 4, true, 0.24]] } },
   { f: 103.0, name: 'Delight FM', tape: 'tapes/delight.mp3', credit: 'So Solid Crew · DJ Swiss, MC Romeo, MC Harvey · 1999', site: { type: 'frame', lit: 1, tv: 0.18, rot: -0.2, x: 2520, z: 60, lamps: [[-30, 22], [0, 24], [30, 22], [55, 26], [-60, 30]], low: [[-60, 60, 70, 2, true, 0.26]] } },
@@ -753,7 +753,7 @@ async function startAudio() {
   musicG.gain.value = 1;
   // every station is always broadcasting; tuning only decides how much of each reaches you
   STATIONS.forEach((S, i) => { const g = ac.createGain(); g.gain.value = 0; g.connect(musicG); stG[i] = g; if (S.el) ac.createMediaElementSource(S.el).connect(g); });
-  const bufs = await Promise.all(STATIONS.map((S, i) => S.el ? null : renderLoop(ac.sampleRate, LOOPS[i % LOOPS.length])));
+  const bufs = await Promise.all(STATIONS.map((S, i) => S.el ? null : renderLoop(ac.sampleRate, S.loop || LOOPS[i % LOOPS.length])));
   bufs.forEach((buf, i) => { if (!buf) return; const src = ac.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(stG[i]); src.start(0, (Date.now() / 1000) % buf.duration); });
 }
 // the tapes: one media element each, streamed only while you're near that station. They run on a broadcast clock:
