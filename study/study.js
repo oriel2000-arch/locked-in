@@ -776,8 +776,8 @@ const pointsMat = new THREE.ShaderMaterial({
         // most of the block stays dark while it waits: a fifth drift as visible noise, the rest light up as they head home
         wv = (h(id*5.1) < 0.12 ? 1.0 : smoothstep(0.55, 0.85, e)) * mix(uNear[ti], 1.0, smoothstep(0.1, 0.5, e));   // waiting noise only from the estates you're near
         // darkness: large slow patches that take whole sections of the building away; lit flats hold on longer
-        float n = vn(homeP*0.055 + vec3(0.0, uTime*0.004, uTime*0.006))*0.72 + vn(homeP*0.17 + 11.0)*0.28;
-        float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.62 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
+        float n = vn(homeP*0.12 + vec3(0.0, uTime*0.008, uTime*0.012))*0.55 + vn(homeP*0.33 + 11.0)*0.45;   // small scattered patches, never a missing chunk
+        float lim = (kind < 0.5 || (kind > 4.5 && kind < 5.5)) ? uNeg*0.45 : (kind > 6.5 && kind < 7.5) || kind > 11.5 ? uNeg*0.35 : uNeg;
         b *= mix(1.0, smoothstep(lim - 0.06, lim + 0.06, n), e);
         if (kind > 9.5 && kind < 10.5) b *= mix(1.0, 0.3, smoothstep(0.75, 1.0, sig));   // the survey grid steps back once the block is whole
         if (kind > 11.5) b *= 2.4;
@@ -809,9 +809,9 @@ const pointsMat = new THREE.ShaderMaterial({
       if (loose > 0.0) {
         float rate = 11.0 + 14.0*h(id*2.7);
         float r = h(floor(uTime*rate) + id*0.31);
-        float amt = (0.18 + 0.5*uStatic) * loose;
-        float spark = step(0.996, h(floor(uTime*9.0) + id*1.7)) * (0.35 + 0.65*uStatic) * loose;
-        b *= (1.0 + amt*(r*2.0 - 1.0)*0.7) * (1.0 + 2.2*spark);
+        float amt = (0.35 + 0.65*uStatic) * loose;
+        float spark = step(0.992, h(floor(uTime*9.0) + id*1.7)) * (0.4 + 0.6*uStatic) * loose;
+        b *= max(0.05, 1.0 + amt*(r*2.0 - 1.0)) * (1.0 + 3.2*spark);
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = max(-mv.z, 0.1);
