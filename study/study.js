@@ -591,7 +591,8 @@ SITE_TV = 0;
 for (let x = -64; x <= 64; x += 8) for (let z = -64; z <= 64; z += 8) for (let y = 0; y <= TH + 24; y += 8) if (rnd() < 0.22) pt(x, y, z, C('dim'), 10, 0.09, ORDER.survey, MK.cross, [0, 0, 0], 0.5);
 
 /* ---------------- sodium lamps: crosses for heads, dithered pools on the ground ---------------- */
-for (const [x, z] of P.lamps || [[-30, 24], [0, 26], [30, 24], [-56, 42], [52, 40], [24, -32]]) {
+const LAMPS = P.lamps || [[-30, 24], [0, 26], [30, 24], [-56, 42], [52, 40], [24, -32]];
+for (const [x, z] of LAMPS) {
   const L = { c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] };
   fragV(L, 0, 0, 7.4, 0, 7, 0.06, ORDER.lamp, 0.8, 0.9);
   pt(x, 7.7, z, C('sodium'), 7, 1.0, ORDER.lamp, MK.cross, [0, 0, 0], 0.8);
@@ -599,6 +600,19 @@ for (const [x, z] of P.lamps || [[-30, 24], [0, 26], [30, 24], [-56, 42], [52, 4
   for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) { const r2 = (i * i + j * j) * 0.2; if (rnd() < 0.3 * Math.exp(-r2 / 18)) pt(x + i * 0.45 + (rnd() - .5) * 0.4, 0.02, z + j * 0.45 + (rnd() - .5) * 0.4, C('sodium'), 7, 0.1 + rnd() * 0.1, ORDER.lamp, MK.dot, [0, 0, 0], 0.05); }
 }
 for (const a of P.low || []) lowRise(...a);
+/* ---------------- street mist: a thin low layer of motes, dark unless something lights it. Each lamp throws
+   a cone of light down through it, widening towards the ground; the tower lights the air around its foot
+   once it locks. The light is worked out here; the tower's share is switched on in the shader. ---------------- */
+for (let k = 0; k < 1500; k++) {
+  const x = (rnd() - .5) * 170, z = (rnd() - .5) * 170, y = 0.4 + Math.pow(rnd(), 1.5) * 9;
+  let lamp = 0;
+  for (const [lx, lz] of LAMPS) { const sg = 2.2 + Math.max(0, 7.7 - y) * 0.75, d2 = (x - lx) ** 2 + (z - lz) ** 2; if (y < 8.4) lamp += Math.exp(-d2 / (2 * sg * sg)) * (1.15 - y / 9); }
+  const tw = Math.exp(-Math.hypot(x, z) / 26);
+  if (lamp < 0.04 && tw < 0.08 && rnd() < 0.7) continue;               // the dark air needs only a few motes
+  const c = C('sodium');
+  home.push(x, y, z); colr.push(c.r, c.g, c.b); attr.push(tw, rnd() * 6.283, 14, Math.min(1, lamp));
+  winId.push(rnd()); mark.push(MK.dot, 0, 0, 0); extra.push(rnd(), 0.05); towerIx.push(curTower);
+}
 // place the whole estate: rotate, then move to its spot on the walk
 const c = Math.cos(P.rot), sn = Math.sin(P.rot);
 for (let k = first; k < home.length / 3; k++) {
@@ -749,11 +763,16 @@ const pointsMat = new THREE.ShaderMaterial({
       vec3 homeP = position; vec3 p; float e = 0.0; float b = bright;
       int ti = int(aTower + 0.5); float sig = uSig[ti]; float wv = 1.0;
       if (kind > 11.5 && kind < 12.5) homeP += uFocus*0.85;                            // the far city keeps to the horizon, with a little parallax
-      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5;
+      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5 && kind < 13.5; bool isMist = kind > 13.5;
       if (isRoute) {
         p = homeP; e = 1.0;
         float df = length(homeP.xz - uFocus.xz);
         b *= (1.0 - smoothstep(70.0, 240.0, df)) * (1.0 - 0.75*uSig[${NS}]);   // up as you pass, away behind you, quiet when you're locked in
+      } else if (isMist) {
+        // street mist: drifts slowly, mostly sideways. Lamp light comes with the estate; the tower's light with the lock
+        p = homeP + drift(homeP, ph, uTime*0.35) * vec3(3.0, 0.5, 3.0); e = 1.0;
+        float lockG = smoothstep(0.85, 1.0, sig);
+        b = (bright*0.5*smoothstep(0.15, 0.7, sig) + thr*lockG*0.4) * (0.75 + 0.25*sin(uTime*0.5 + ph*3.0));
       } else if (isDust) {
         // three depths, three speeds: the near layer slides past, the far layer barely moves
         float spd = thr < 0.5 ? 2.0 : thr < 1.5 ? 1.0 : 0.25;
@@ -870,9 +889,7 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateri
   fragmentShader: `uniform float uSignal, uTime; uniform vec3 uHaze, uSod, uSlate; varying vec2 vUv;
     void main(){ float y = vUv.y; float s = smoothstep(0.0, 1.0, uSignal);
       vec3 c = vec3(0.00009, 0.00006, 0.00004)*(0.3 + 0.7*y);       // true black, a breath warm: the dither leaves only a sparse grain
-      float low = exp(-pow((y - 0.22)/0.09, 2.0));                 // kept thin and close to the ground
-      c += (uHaze*0.003 + uSod*0.0005) * low * (0.15 + 0.85*s);
-      c += uSod * 0.001 * exp(-pow((y - 0.19)/0.05, 2.0)) * s * (0.85 + 0.15*sin(uTime*0.11));
+      // no painted haze any more: the street mist is in the scene, lit by the lamps
       gl_FragColor = vec4(c, 1.0); }`,
 }));
 sky.renderOrder = -1; sky.frustumCulled = false; scene.add(sky);
