@@ -1,16 +1,25 @@
 import numpy as np, json, sys
 from scipy.signal import butter, sosfilt, sosfilt_zi, lfilter
-sr=48000; fps=30; DUR=30; N=DUR*fps; OFF=int(sys.argv[1]) if len(sys.argv)>1 else 150
-X=np.fromfile('kool.f32',dtype=np.float32).reshape(-1,2)[OFF*sr:OFF*sr+DUR*sr+sr].astype(np.float64)
+# usage: prep.py tape.f32 station_index start_u outdir
+sr=48000; fps=30; DUR=30; N=DUR*fps
+SRC, IDX, U0, OUT = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
+A=np.fromfile(SRC,dtype=np.float32).reshape(-1,2)
+# the loudest 30 seconds, away from the loop's seam
+m=A.mean(1); best=(0,20)
+for st in range(20, len(m)//sr-60, 15):
+    r=float(np.sqrt((m[st*sr:(st+30)*sr]**2).mean()))
+    if r>best[0]: best=(r,st)
+OFF=best[1]; print('offset', OFF)
+X=A[OFF*sr:OFF*sr+DUR*sr+sr].astype(np.float64)
 sm=lambda x: x*x*(3-2*x)
 cl=lambda a,b,x: sm(np.clip((x-a)/(b-a),0,1))
 # the dial: static, then a slow turn onto 94.5 (station index 5), the view easing after the dial as in the piece
-U0,U1,T1,T2=4.55,5.0,1.0,5.0
+U1,T1,T2=float(IDX),1.0,5.0
 us=[];view=U0;views=[]
 for f in range(N):
     t=f/fps; k=np.clip((t-T1)/(T2-T1),0,1); u=U0+(U1-U0)*sm(k); us.append(u)
     view+= (u-view)*min(1,(1/fps)*6); views.append(view)
-views=np.array(views); d=np.abs(views-5)
+views=np.array(views); d=np.abs(views-IDX)
 lv=1-cl(0.05,0.36,d); q=1-cl(0.015,0.22,d); off=1-q; clear=lv*q
 # per-sample control curves
 ts=np.arange(DUR*sr)/sr; fi=np.arange(N)/fps
@@ -40,7 +49,7 @@ wAmt=np.where((D>0.04)&(D<0.34),np.sin(np.pi*(D-0.04)/0.3),0)
 ph=np.cumsum(2*np.pi*(260+D*7200)/sr); wh=np.sin(ph)*0.012*wAmt**2*3
 mix=music+stat+wh[:,None]
 mix/=max(1e-9,np.abs(mix).max())/0.89
-mix.astype(np.float32).tofile('mix.f32')
+mix.astype(np.float32).tofile(OUT+'/mix.f32')
 # what the analyser hears: the music only, as in the piece (2048-point, Blackman, smoothing 0.6, -100..-30 dB)
 mono=music.mean(1); win=np.blackman(2048); prev=np.zeros(1024); feats=[]
 for f in range(N):
@@ -50,5 +59,5 @@ for f in range(N):
     prev=0.6*prev+0.4*m
     db=20*np.log10(np.maximum(prev,1e-12)); byte=np.clip((db+100)/70*255,0,255).astype(int)
     feats.append({'u':float(us[f]),'st':float(1-clear[f]),'fft':byte.tolist()})
-json.dump(feats,open('feats.json','w'))
+json.dump(feats,open(OUT+'/feats.json','w'))
 print('done', clear[0], clear[150], clear[300], d[300])

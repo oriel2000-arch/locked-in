@@ -1314,6 +1314,7 @@ if (params.has('clean')) { begin.classList.add('gone'); titleOn = true; tsig = 1
 if (REC) {
   // the clock starts where the key image was taken, so the camera begins at the same angle
   const T0 = +(params.get('t0') || 180); let simNow = 0; last = 0; camT = T0 * ctl.camera;
+  tsig = 0;                                                         // clips start mid-dial: no title
   window.__rec = { step(ms, u, fftArr, st) { nav.u = u; recF = { fft: Uint8Array.from(fftArr), st }; simNow += ms; frame(simNow); },
     t0: T0, setView(u) { nav.u = nav.view = u; } };
   window.__recT0 = T0; document.getElementById('veil').style.display = 'none';
