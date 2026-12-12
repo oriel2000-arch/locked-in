@@ -11,11 +11,11 @@
   #stage{position:fixed;inset:0}
   #stage canvas{width:100%!important;height:100%!important;display:block}
   #veil{position:fixed;inset:0;background:#000;transition:opacity 3s ease;pointer-events:none}
-  /* the segmented displays. Every line shares one letter height. The frequency is pinned: its last digit never moves,
-     and a station's name lights up to its left. The title is its own display, out in the world at the start of the dial. */
+  /* the segmented displays. Every line shares one letter height. The frequency sits centred; on a station it glides
+     right and the name lights up to its left. The title is its own display, out in the world at the start of the dial. */
   .lcd{position:fixed;overflow:visible;pointer-events:none;fill:#ffbf2c;
     filter:drop-shadow(0 0 calc(1.2px*var(--bloom,1)) rgba(255,215,120,.9)) drop-shadow(0 0 calc(5px*var(--bloom,1)) rgba(255,120,15,.7)) drop-shadow(0 0 calc(14px*var(--bloom,1)) rgba(255,90,0,.28))}
-  #dial .lcd{bottom:30px}
+  #dial .lcd{bottom:30px;left:0;will-change:transform}
   #hint{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);color:rgba(255,168,71,.55);font-size:10px;letter-spacing:.36em;text-transform:uppercase;opacity:0;transition:opacity 1.4s;pointer-events:none;white-space:nowrap}
   #hint.on{opacity:1} #hint.on.gone{opacity:0}
   #stage{touch-action:none}
