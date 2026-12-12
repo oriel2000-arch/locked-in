@@ -214,6 +214,19 @@ for (let f = 1; f < FLOORS; f += 3) {
 return { beacon, mid, TH, W: TW + 16 };
 }
 
+/* ---------------- rain: drizzle that only shows where it falls through a lamp's light, and the wet ground under it ----------------
+   kind 14. attr.x flags it: 0 rain by a tower, 1 rain on the journey, 2 a reflection by a tower, 3 a reflection on the journey */
+let rseed = 777;
+const rr = () => ((rseed = (rseed * 48271) % 2147483647) / 2147483647);
+function rainPt(x, y, z, flag, bright, dir, size) {
+  const c = C('amber'); home.push(x, y, z); colr.push(c.r, c.g, c.b); attr.push(flag, rr() * 6.283, 14, bright);
+  winId.push(rr()); mark.push(MK.dash, dir[0], dir[1], dir[2]); extra.push(rr(), size); towerIx.push(curTower);
+}
+function rainAround(x, z, journey) {
+  for (let k = 0; k < 55; k++) { const r = Math.sqrt(rr()) * 6.5, a = rr() * 6.283; rainPt(x + Math.cos(a) * r, rr() * 8.6, z + Math.sin(a) * r, journey ? 1 : 0, 0.16 * Math.pow(1 - r / 6.5, 1.4) + 0.02, [0.22, -1, 0], 0.55); }
+  for (let k = 0; k < 7; k++) rainPt(x + (rr() - 0.5) * 0.3, -0.3 - k * 0.75, z, journey ? 3 : 2, 0.2 * (1 - k / 7), [0, 1, 0], 0.65);   // the lamp, smeared on wet ground
+}
+
 /* ---------------- shared pieces for the estates ---------------- */
 // railings: a comb of short verticals along a face
 function rail(F, u0, u1, y, o, step = 0.24, keep = 0.85) { for (let u = u0; u < u1; u += step) if (rnd() < keep) pt(...at(F, u, y + 0.55, o), dim, 11, 0.07 + rnd() * 0.04, ORDER.rail, MK.dash, [0, 1, 0], 1.0); }
@@ -594,6 +607,7 @@ for (const [x, z] of P.lamps || [[-30, 24], [0, 26], [30, 24], [-56, 42], [52, 4
   fragV(L, 0, 0, 7.4, 0, 7, 0.06, ORDER.lamp, 0.8, 0.9);
   pt(x, 7.7, z, C('sodium'), 7, 1.0, ORDER.lamp, MK.cross, [0, 0, 0], 0.8);
   pt(x, 7.7, z, C('amber'), 7, 0.6, ORDER.lamp, MK.cell, [0, 0, 0], 0.25);
+  rainAround(x, z, false);
   for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) { const r2 = (i * i + j * j) * 0.2; if (rnd() < 0.3 * Math.exp(-r2 / 18)) pt(x + i * 0.45 + (rnd() - .5) * 0.4, 0.02, z + j * 0.45 + (rnd() - .5) * 0.4, C('sodium'), 7, 0.1 + rnd() * 0.1, ORDER.lamp, MK.dot, [0, 0, 0], 0.05); }
 }
 for (const a of P.low || []) lowRise(...a);
@@ -660,6 +674,7 @@ for (let i = 0; i < NS - 1; i++) {
     const side = k % 2 ? 1 : -1, [x0, z0] = P(t), x = x0 + n[0] * 9 * side, z = z0 + n[2] * 9 * side;
     for (let y = 0; y < 7.4; y += 0.9) pt(x, y + 0.45, z, dim, ROUTE, 0.06, ORDER.low, MK.dash, [0, 1, 0], 0.8);
     pt(x, 7.7, z, C('sodium'), ROUTE, 0.9, ORDER.low, MK.cross, [0, 0, 0], 0.8);
+    rainAround(x, z, true);
     pt(x, 7.7, z, C('amber'), ROUTE, 0.5, ORDER.low, MK.cell, [0, 0, 0], 0.25);
     for (let q = 0; q < 30; q++) { const r = Math.sqrt(rnd()) * 7, a = rnd() * 6.283; pt(x + Math.cos(a) * r, 0.02, z + Math.sin(a) * r, C('sodium'), ROUTE, 0.08 + rnd() * 0.08, ORDER.low, MK.dot, [0, 0, 0], 0.05); }
   }
@@ -702,10 +717,16 @@ for (let k = 0; k < 6000; k++) {
 }
 // far: a faint shell low on the horizon, almost still
 for (let k = 0; k < 2000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
+// the breath out of the aerial when a station locks: a ring of faint dots spreading level from the roof (kind 15, its own random stream)
+for (let k = 0; k < 2600; k++) {
+  const a = rr() * 6.283, c = C('amber');
+  home.push(Math.cos(a), (rr() - 0.5) * 1.2, Math.sin(a)); colr.push(c.r, c.g, c.b); attr.push(rr(), rr() * 6.283, 15, 0.14 + rr() * 0.12);
+  winId.push(rr()); mark.push(MK.dot, 0, 0, 0); extra.push(rr(), 0.06); towerIx.push(NS);
+}
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
-  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(16).fill(0) }, uCtr: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(16).fill(1) }, uStatic: { value: 1 }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
+  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(16).fill(0) }, uCtr: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(16).fill(1) }, uStatic: { value: 1 }, uRain: { value: 0.4 }, uWet: { value: 0.4 }, uRipC: { value: new THREE.Vector3() }, uRipAge: { value: 99 }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
   uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
@@ -720,7 +741,7 @@ STATIONS.forEach((S, i) => U.uCtr.value[i].copy(S.mid));
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uStatic; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uStatic, uRain, uWet, uRipAge; uniform vec3 uRipC; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
     attribute float aTower; attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
     varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -747,8 +768,22 @@ const pointsMat = new THREE.ShaderMaterial({
       vec3 homeP = position; vec3 p; float e = 0.0; float b = bright;
       int ti = int(aTower + 0.5); float sig = uSig[ti]; float wv = 1.0;
       if (kind > 11.5 && kind < 12.5) homeP += uFocus*0.85;                            // the far city keeps to the horizon, with a little parallax
-      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5;
-      if (isRoute) {
+      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5 && kind < 13.5; bool isRain = kind > 13.5 && kind < 14.5; bool isRip = kind > 14.5;
+      if (isRip) {
+        // one ring spreading level from the aerial, a fainter echo just behind it, fading as it goes
+        float R = uRipAge*46.0*(thr < 0.3 ? 0.82 : 1.0);
+        p = uRipC + vec3(homeP.x*R, homeP.y - 1.5, homeP.z*R); e = 1.0;
+        b *= thr < 0.3 ? 0.5 : 1.0;
+        b *= step(uRipAge, 2.6) * (1.0 - smoothstep(0.0, 2.6, uRipAge)) * smoothstep(-2.0, 4.0, p.y) * (0.75 + 0.5*h(floor(uTime*14.0) + id));
+      } else if (isRain) {
+        // drops fall through the lamplight, a little wind-blown; reflections shiver on the wet ground
+        bool refl = thr > 1.5, journey = mod(thr, 2.0) > 0.5;
+        p = homeP; e = 1.0;
+        if (!refl) { float sp = 7.5 + 3.0*h(id); p.y = mod(homeP.y - uTime*sp + h(id*3.0)*8.6, 8.6); p.x += (8.6 - p.y)*0.22 - 1.0; }
+        else p.x += sin(uTime*1.7 + homeP.y*2.3 + ph)*0.07;
+        float vis = journey ? (1.0 - smoothstep(70.0, 240.0, length(homeP.xz - uFocus.xz))) * (1.0 - 0.75*uSig[${NS}]) : smoothstep(0.5, 0.9, uSig[ti]);
+        b *= vis * (refl ? uWet : uRain);
+      } else if (isRoute) {
         p = homeP; e = 1.0;
         float df = length(homeP.xz - uFocus.xz);
         b *= (1.0 - smoothstep(70.0, 240.0, df)) * (1.0 - 0.75*uSig[${NS}]);   // up as you pass, away behind you, quiet when you're locked in
@@ -812,13 +847,14 @@ const pointsMat = new THREE.ShaderMaterial({
         float amt = (0.35 + 0.65*uStatic) * loose;
         float spark = step(0.992, h(floor(uTime*9.0) + id*1.7)) * (0.4 + 0.6*uStatic) * loose;
         b *= max(0.05, 1.0 + amt*(r*2.0 - 1.0)) * (1.0 + 3.2*spark);
+        if (uRipAge < 2.6) { float R = uRipAge*46.0, dd = length(p - uRipC); b *= 1.0 + 3.5*loose*exp(-pow((dd - R)/9.0, 2.0))*(1.0 - uRipAge/2.6); }
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = max(-mv.z, 0.1);
       b *= exp(-d*0.0028);
       if (isDust) b *= smoothstep(3.0, 14.0, d);                          // nothing pops right in front of the lens
       // the mark: noise is dots; a formed point takes its own shape
-      float fm = isDust || isRoute ? 1.0 : smoothstep(0.6, 0.95, e);
+      float fm = isDust || isRoute || isRain || isRip ? 1.0 : smoothstep(0.6, 0.95, e);
       float mk = fm > 0.5 ? aMark.x : 0.0;
       float px = aX.y * uSize * uProj / d;
       float minPx = mk < 0.5 ? uPR : mk > 2.5 && mk < 3.5 ? uPR : uPR*3.0;
@@ -1132,6 +1168,7 @@ function along(u, get) {                                               // eased 
 }
 
 let camT = 0, last = performance.now();
+const rip = { armed: false, age: 99 };
 const t0 = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -1173,6 +1210,14 @@ function frame(now) {
   U.uCam.value.copy(camera.position); U.uFocus.value.set(fx, 0, fz);
   // the dial: frequency at the bottom, brightening as a station comes in; its identity settles under it when locked
   const f = freqAt(nav.view), locked = amb > 0.85 && Math.abs(nav.view - Math.round(nav.view)) < 0.04;
+  // the breath out of the aerial: once when a station locks, not again until you've tuned away and back
+  if (locked && !rip.armed) { rip.armed = true; rip.age = 0; U.uRipC.value.copy(STATIONS[Math.round(nav.view)].beacon); }
+  if (rip.armed && (amb < 0.6 || Math.abs(nav.view - Math.round(nav.view)) > 0.12)) rip.armed = false;
+  rip.age += dt; U.uRipAge.value = params.has('ripage') ? +params.get('ripage') : rip.age;   // ripage: test hook to pose the breath
+  // drizzle all the time, a heavier shower every few minutes; the ground stays wet after it passes
+  const shower = Math.max(0, Math.sin(t * 2 * Math.PI / 290) * Math.sin(t * 2 * Math.PI / 710 + 1.3));
+  U.uRain.value = 0.38 + 0.9 * smooth(Math.min(1, shower * 1.6));
+  U.uWet.value += (Math.min(1, 0.45 + U.uRain.value * 0.6) - U.uWet.value) * Math.min(1, dt * 0.05);
   freqEl.textContent = f.toFixed(1);
   dialEl.style.opacity = (0.32 + 0.68 * amb).toFixed(3);
   nameEl.style.opacity = locked ? 1 : 0;
