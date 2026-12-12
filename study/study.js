@@ -1133,6 +1133,9 @@ function along(u, get) {                                               // eased 
 }
 
 let camT = 0, last = performance.now();
+// key-image framing, only for stills: #key hides the displays; kx/ky shift the lens, kz moves the camera in or out
+const KEY = { x: +(params.get('kx') || 0), y: +(params.get('ky') || 0), z: +(params.get('kz') || 1) };
+if (params.has('key')) document.documentElement.classList.add('key');
 const t0 = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -1163,13 +1166,14 @@ function frame(now) {
   const ang = 0.45 - face + ct * 0.012 + 0.15 * Math.sin(ct * 0.013);
   const scale = Math.max(0.8, Math.min(1.35, along(nav.view, i => STATIONS[i].size) / 71.5));   // bigger estates, further back
   estatePts.forEach((p, i) => { p.visible = Math.abs(nav.view - i) < 1.3; });
-  const rad = (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 5 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
+  const rad = KEY.z * (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 5 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
   const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029) + 3 * gap;
   camera.position.set(fx + Math.sin(ang) * rad, hgt, fz + Math.cos(ang) * rad);
   camera.lookAt(fx, hgt, fz);
   camera.updateProjectionMatrix();
   const focusY = along(nav.view, i => STATIONS[i].TH * 0.5 + 3) * (1 - 0.65 * gap) + 3 * Math.sin(ct * 0.009);   // between stations the view drops to street level
   camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad;
+  camera.projectionMatrix.elements[8] += KEY.x; camera.projectionMatrix.elements[9] += KEY.y;   // key-image framing: lens shift only, verticals stay vertical
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   U.uCam.value.copy(camera.position); U.uFocus.value.set(fx, 0, fz);
   // the dial: the frequency, pinned, always bright; weak signal shows only as segments dropping out.
