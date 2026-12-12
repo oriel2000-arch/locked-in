@@ -11,14 +11,18 @@
   #stage{position:fixed;inset:0}
   #stage canvas{width:100%!important;height:100%!important;display:block}
   #veil{position:fixed;inset:0;background:#000;transition:opacity 3s ease;pointer-events:none}
-  #dial{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);text-align:center;color:#FFA847;pointer-events:none;opacity:.32}
-  #freq{display:block;font:300 34px/1 -apple-system,Helvetica,Arial,sans-serif;letter-spacing:.04em;font-variant-numeric:tabular-nums}
-  #name{display:block;margin-top:9px;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:rgba(255,168,71,.6);opacity:0;transition:opacity 1.6s;min-height:1em;white-space:nowrap}
-  #credit{display:block;margin-top:6px;font-size:9px;letter-spacing:.16em;color:rgba(255,168,71,.42);opacity:0;transition:opacity 2.4s 0.6s;white-space:nowrap}
+  #dial{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);text-align:center;color:#FFA847;pointer-events:none;width:calc(100vw - 40px)}
+  /* the segmented display: the title on arrival, then the dial. Sized by its own text, never wider than the screen */
+  #lcdbox{display:flex;justify-content:center;transition:transform 1.6s cubic-bezier(.6,0,.2,1),opacity .6s}
+  #lcdbox .lcd{display:block;height:auto;width:min(calc(var(--cells)*0.42px),calc(100vw - 48px));overflow:visible;
+    fill:#ffbf2c;filter:drop-shadow(0 0 calc(1.2px*var(--bloom,1)) rgba(255,215,120,.9)) drop-shadow(0 0 calc(5px*var(--bloom,1)) rgba(255,120,15,.7)) drop-shadow(0 0 calc(15px*var(--bloom,1)) rgba(255,90,0,.3))}
+  @media (prefers-reduced-motion: reduce){#lcdbox{transition:none}}
+  #dial.intro #lcdbox{transform:translateY(calc(-50vh + 30px + 50%)) scale(var(--introScale,2))}
+  #credit{display:block;margin:10px auto 0;max-width:340px;line-height:1.7;white-space:normal;font-size:9px;letter-spacing:.16em;color:rgba(255,168,71,.42);opacity:0;transition:opacity 2.4s 0.6s}
   #hint{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);color:rgba(255,168,71,.55);font-size:10px;letter-spacing:.36em;text-transform:uppercase;opacity:0;transition:opacity 1.4s;pointer-events:none;white-space:nowrap}
   #hint.on{opacity:1} #hint.on.gone{opacity:0}
   #stage{touch-action:none}
-  #begin{position:fixed;inset:0;display:grid;place-items:center;cursor:pointer;color:rgba(255,168,71,.75);font-size:11px;letter-spacing:.42em;text-transform:uppercase;background:transparent;border:0;transition:opacity 1.6s}
+  #begin{position:fixed;inset:0;display:grid;place-items:center;padding-top:min(34vw,150px);cursor:pointer;color:rgba(255,168,71,.6);font-size:10px;letter-spacing:.42em;text-transform:uppercase;background:transparent;border:0;transition:opacity 1s}
   #begin.gone{opacity:0;pointer-events:none}
   #dev{position:fixed;right:14px;top:14px;width:290px;background:rgba(8,8,8,.86);border:1px solid #2a2117;border-radius:8px;padding:10px 12px;color:#c9b8a0;font-size:12px;transition:opacity .3s}
   #dev.hidden{opacity:0;pointer-events:none}
@@ -33,9 +37,9 @@
 <body>
 <div id="stage"></div>
 <div id="veil"></div>
-<div id="dial"><span id="freq">88.0</span><span id="name"></span><span id="credit"></span></div>
+<div id="dial" class="intro"><div id="lcdbox"></div><span id="credit"></span></div>
 <div id="hint"></div>
-<button id="begin">Tune in</button>
+<button id="begin">Tap to tune in</button>
 <div id="dev"></div>
 <script type="module" src="study.js"></script>
 </body>

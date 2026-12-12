@@ -4,6 +4,7 @@
 // noise; signal strength decides, mark by mark, which one it's nearer. Darkness moves across the building in large
 // slow patches, so whole sections fall away. The frame is ordered-dithered in sodium on black.
 import * as THREE from 'three';
+import { createLCD, toLCD } from './lcd.js';
 import { EffectComposer } from './vendor/three/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/three/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from './vendor/three/jsm/postprocessing/ShaderPass.js';
@@ -1171,24 +1172,54 @@ function frame(now) {
   camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   U.uCam.value.copy(camera.position); U.uFocus.value.set(fx, 0, fz);
-  // the dial: frequency at the bottom, brightening as a station comes in; its identity settles under it when locked
+  // the dial: one segmented line. Between stations, the frequency. On a station, its name and frequency together,
+  // acquired the way a display finds a signal; the show line settles under it in thin type.
   const f = freqAt(nav.view), locked = amb > 0.85 && Math.abs(nav.view - Math.round(nav.view)) < 0.04;
-  freqEl.textContent = f.toFixed(1);
-  dialEl.style.opacity = (0.32 + 0.68 * amb).toFixed(3);
-  nameEl.style.opacity = locked ? 1 : 0;
-  creditEl.style.opacity = locked ? 1 : 0;
-  if (locked) { const li = Math.round(nav.view), S = STATIONS[li]; nameEl.textContent = S.name; const c = S.tapes ? S.tapes[slot(S, li).k][1] : ''; if (creditEl.textContent !== c) creditEl.textContent = c; }
+  if (dial.live) {
+    const li = Math.round(nav.view), S = STATIONS[li], fs = f.toFixed(1);
+    if (locked && dial.on !== li) { dial.on = li; dial.wait = -1; lcd.setText(`${toLCD(S.name)} ${S.f.toFixed(1)}`, { acquire: true }); }
+    else if (!locked && dial.on >= 0) { dial.on = -1; lcd.setMode('lost'); dial.wait = 0.45; }
+    if (dial.wait >= 0) { dial.wait -= dt; if (dial.wait < 0) { lcd.setText(fs); lcd.setMode('locked'); } }
+    else if (dial.on < 0) lcd.setText(fs);
+    lcd.setQuality(ac ? 1 - U.uStatic.value : amb);
+    dialEl.style.opacity = (0.45 + 0.55 * amb).toFixed(3);
+    creditEl.style.opacity = locked ? 1 : 0;
+    if (locked) { const c = S.tapes ? S.tapes[slot(S, li).k][1] : ''; if (creditEl.textContent !== c) creditEl.textContent = c; }
+  }
+  lcd.tick(dt);
   composer.render();
   requestAnimationFrame(frame);
 }
 
 /* ---------------- interface and developer controls ---------------- */
-const creditEl = document.getElementById('credit'), dialEl = document.getElementById('dial'), freqEl = document.getElementById('freq'), nameEl = document.getElementById('name'), hintEl = document.getElementById('hint');
+const creditEl = document.getElementById('credit'), dialEl = document.getElementById('dial'), hintEl = document.getElementById('hint');
 const touch = matchMedia('(pointer: coarse)').matches;
 hintEl.textContent = touch ? 'Swipe to tune' : '←  →  to tune';
 function wake() { if (!nav.touched) { nav.touched = true; setTimeout(() => hintEl.classList.add('gone'), 2500); } }
+// the title: LOCKED IN sits dormant over the static. A tap starts the sound; the display searches, locks in,
+// holds, lets go, then slides down and becomes the dial.
+const lcd = createLCD(document.getElementById('lcdbox')), reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const dial = { live: false, on: -1, wait: -1 };
+lcd.setText('LOCKED IN'); if (reducedMotion) lcd.setMode('locked');
+function sizeTitle() { const base = Math.min(+lcd.el.style.getPropertyValue('--cells') * 0.42, innerWidth - 48); dialEl.style.setProperty('--introScale', Math.min(2.1, (innerWidth - 48) / base).toFixed(3)); }
+sizeTitle(); addEventListener('resize', sizeTitle);
+function toDial(delay) {
+  setTimeout(() => {
+    lcd.setMode(reducedMotion ? 'dormant' : 'lost');
+    setTimeout(() => {
+      dialEl.classList.remove('intro'); dial.live = true; dial.on = -1;
+      lcd.setText(freqAt(nav.view).toFixed(1), { acquire: true });
+      hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000);
+    }, reducedMotion ? 0 : 500);
+  }, delay);
+}
 const begin = document.getElementById('begin');
-begin.addEventListener('click', async () => { unlockTapes(); begin.classList.add('gone'); hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); try { await startAudio(); } catch (e) {} });
+begin.addEventListener('click', async () => {
+  unlockTapes(); begin.classList.add('gone');
+  if (reducedMotion) toDial(1500);
+  else { setTimeout(() => lcd.setMode('searching'), 250); setTimeout(() => lcd.acquire(), 800); toDial(3400); }
+  try { await startAudio(); } catch (e) {}
+});
 
 // the developer controls exist only with #dev in the address; everyone else gets the piece as it is
 const panel = document.getElementById('dev');
@@ -1205,7 +1236,7 @@ document.getElementById('auto').checked = ctl.auto;
 document.getElementById('auto').addEventListener('change', e => { ctl.auto = e.target.checked; autoT = 30; });
 window.addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') panel.classList.toggle('hidden'); });
 }
-if (params.has('clean')) { begin.classList.add('gone'); if (panel.isConnected) panel.classList.add('hidden'); }
+if (params.has('clean')) { begin.classList.add('gone'); dialEl.classList.remove('intro'); dial.live = true; if (panel.isConnected) panel.classList.add('hidden'); }
 
 requestAnimationFrame(frame);
 document.getElementById('veil').style.opacity = 0;

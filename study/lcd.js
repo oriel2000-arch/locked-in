@@ -50,7 +50,7 @@ const POLY = Object.fromEntries(Object.keys(SEG).map(k => [k, poly(k)]));
 // "DÉJÀ VU" becomes "DEJA VU": the display has no accents, like the real ones
 export const toLCD = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
-export const GHOST_LEVEL = 0.022;
+export const GHOST_LEVEL = 0.022, DORMANT = 0.13;
 export function createLCD(host, opts = {}) {
   const reduced = opts.reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   const svg = document.createElementNS(NS, 'svg');
@@ -127,7 +127,7 @@ export function createLCD(host, opts = {}) {
           if (s.drop > 0) s.drop -= dt; else if (dropOne && s.on && rnd() < 0.08) { s.drop = 0.07 + rnd() * 0.1; dropOne = false; }
           if (mode === 'acquire' && s.on && acq > s.rev && acq < s.rev + 0.25 && rnd() < dt * 1.2) s.drop = 0.06;
         }
-        let target = GHOST_LEVEL;
+        let target = mode === 'dormant' && s.on ? DORMANT : GHOST_LEVEL;   // unpowered: the word is there, barely
         if (mode === 'locked') target = s.on ? 1 : GHOST_LEVEL;
         else if (mode === 'acquire') target = s.on && acq > s.rev ? 1 : GHOST_LEVEL;
         else if (lostT >= 0) target = s.on && lostT < s.rev ? 1 : GHOST_LEVEL;
