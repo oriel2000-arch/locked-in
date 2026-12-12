@@ -272,7 +272,7 @@ TYPES.point = P => {
 
 /* 2. The cluster: three shafts pushed together at offsets, every floor a heavy balcony band, the top stepping */
 TYPES.cluster = P => {
-  const B = 4, S = [{ cx: -10, cz: 0, w: 10, d: 12, n: 28 }, { cx: 0, cz: 3, w: 10, d: 12, n: 32 }, { cx: 10, cz: -1, w: 10, d: 12, n: 25 }];
+  const B = 4, S = [{ cx: -10, cz: 0, w: 10, d: 16, n: 28 }, { cx: 0, cz: 3, w: 10, d: 16, n: 32 }, { cx: 10, cz: -1, w: 10, d: 16, n: 25 }];
   S.forEach((s, k) => {
     const TH = B + s.n * FH, faces = box(s.cx, s.cz, s.w, s.d);
     faces.forEach(F => {
@@ -285,12 +285,16 @@ TYPES.cluster = P => {
           parapet(F, -F.len / 2, F.len / 2, y0, 1.5, 1.0, f % 4 === 0 ? 0.45 : 0.28, { top: 0.17 });
           for (let c = 0; c < 3; c++) windowAt(F, -F.len / 2 + (c + 0.5) * F.len / 3, y0 + 0.2, 2.6, 2.0, 0.4, 0.33 * P.lit);
           for (const u of [-F.len / 2, F.len / 2]) pt(...at(F, u, y0 + 0.5, 0.75), dim, 11, 0.07, ORDER.rail, MK.dash, F.n, 1.4);   // band returns
-        } else windowAt(F, 0, y0 + 0.8, 0.9, 1.4, 0.2, 0.3 * P.lit);
+        } else {
+          for (let c = 0; c < 3; c++) windowAt(F, -F.len / 2 + (c + 0.5) * F.len / 3, y0 + 0.8, 1.7, 1.4, 0.25, 0.3 * P.lit);
+          fragH(F, -F.len / 2, F.len / 2, y0, 0.15, 2, 0.08, ORDER.slab, 0.9, 0.6);
+          for (const u of [-F.len / 2 + F.len / 3, F.len / 2 - F.len / 3]) if (rnd() < 0.5) pt(...at(F, u, y0, 0.25), dim, 3, 0.1, ORDER.edge, MK.cross, [0, 0, 0], 0.6);
+        }
       }
       if (f0 < s.n) {
         const yb = B + f0 * FH;
         fragV(F, -F.len / 2, f0 ? yb : 0, TH + 1, 0.3, 5, 0.17, ORDER.edge, 0.9, 0.95);
-        if (side) wash(F, -F.len / 2, F.len / 2, yb, TH, 0, washUp(0.6, 22, 0.05), (u) => Math.abs(u) < 0.7);
+        if (side) { wash(F, -F.len / 2, F.len / 2, yb, TH, 0, washUp(0.5, 20, 0.05), bandSkip(B, FH)); fragV(F, F.len / 2, f0 ? yb : 0, TH + 1, 0.3, 5, 0.17, ORDER.edge, 0.9, 0.95); }
         else for (let y = yb; y <= TH; y += FH) fragH(F, -F.len / 2, F.len / 2, y, 0.15, 2, 0.06, ORDER.slab, 0.9, 0.4);
       }
     });
@@ -553,7 +557,8 @@ TYPES.cornerbalc = P => {
     const bays = Math.round(F.len / 3.2), bw = F.len / bays;
     for (let f = 0; f < N; f++) {
       const y0 = B + f * FH, out = f % 2 ? 1.2 : 2.2;
-      for (let c = 1; c < bays - 1; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 0.85, 2.3, 1.35, 0.25, 0.32 * P.lit);
+      const top = f >= N - 3 ? 1.5 : 1;                                // the top floors are lived in too
+      for (let c = 1; c < bays - 1; c++) windowAt(F, -F.len / 2 + (c + 0.5) * bw, y0 + 0.85, 2.3, 1.35, 0.25, 0.32 * P.lit * top);
       for (const end of [-1, 1]) {
         const uc = end * (F.len / 2 - bw / 2);
         windowAt(F, uc, y0 + 0.15, bw - 0.6, 2.1, 0.5, 0.38 * P.lit);
@@ -565,8 +570,12 @@ TYPES.cornerbalc = P => {
     frameGrid(F, B, TH, FH, bays, { sk: 0.35, fk: 0.3, nodes: 0.25 });
     wash(F, -F.len / 2, F.len / 2, B, TH, 0, (u, y) => 0.25 + 0.25 * rnd() * Math.exp(-y / 30), bandSkip(B, FH));   // pebble concrete
   });
-  roofline(faces, TH + 0.8); plant(0, 0, 7, 6, TH, 3.5); mast(0, 0, TH + 3.5, 5);
-  return { beacon: [0, TH + 8.9, 0], mid: 0, TH, W: 26 };
+  // the crown: a firm parapet band all round, and a plant room drawn as a solid cap with a lit slit
+  faces.forEach(F => { for (const y of [TH + 0.2, TH + 1.4]) fragH(F, -F.len / 2, F.len / 2, y, 0.2, 5, 0.17, ORDER.roof, 0.9, 1); fragV(F, -F.len / 2, TH - 2, TH + 1.4, 0.3, 5, 0.18, ORDER.edge, 0.9, 1); });
+  box(0, 0, 7, 6).forEach(F => { fragH(F, -F.len / 2, F.len / 2, TH + 3.6, 0, 5, 0.15, ORDER.roof, 0.8, 1); fragV(F, -F.len / 2, TH + 1.4, TH + 3.6, 0, 5, 0.15, ORDER.roof, 0.8, 1);
+    if (F.name === 'front') windowAt(F, 0, TH + 2.2, 3.4, 0.5, 0.1, 1, { col: C('deep'), b0: 0.22, b1: 0.1 }); });
+  mast(0, 0, TH + 3.6, 5);
+  return { beacon: [0, TH + 9.0, 0], mid: 0, TH, W: 26 };
 };
 
 function buildSite(P) {
