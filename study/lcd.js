@@ -51,13 +51,18 @@ const POLY = Object.fromEntries(Object.keys(SEG).map(k => [k, poly(k)]));
 export const toLCD = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
 export const GHOST_LEVEL = 0.022, DORMANT = 0.13;
+// width of a line in display units (letters are CELL.H tall), so a page can size every line to one letter height
+export function measure(str) {
+  let x = 0; for (const ch of toLCD(str)) x += ch === ' ' ? CELL.SPACE : ch === '.' ? CELL.DOT : CELL.PITCH;
+  return Math.max(1, x - (CELL.PITCH - W)) + Math.tan(-CELL.SLANT * Math.PI / 180) * H + 12;
+}
 export function createLCD(host, opts = {}) {
   const reduced = opts.reduced ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('role', 'img'); svg.classList.add('lcd');
   const g0 = document.createElementNS(NS, 'g'); svg.appendChild(g0);
   host.appendChild(svg);
-  let segs = [], text = '', mode = 'dormant', q = 1, acq = -1, lostT = -1, bloom = 1, peak = 0, rng = 1234567;
+  let segs = [], text = '', mode = 'dormant', k = 0, vbW = 1, pres = 1, q = 1, acq = -1, lostT = -1, bloom = 1, peak = 0, rng = 1234567;
   const rnd = () => ((rng = (rng * 16807) % 2147483647) / 2147483647);
 
   function layout(str) {
@@ -81,10 +86,18 @@ export function createLCD(host, opts = {}) {
     }
     const width = Math.max(1, x - (CELL.PITCH - W)), skew = Math.tan(-CELL.SLANT * Math.PI / 180) * H;
     g0.setAttribute('transform', `translate(${skew + 6} 6) skewX(${CELL.SLANT})`);
-    svg.setAttribute('viewBox', `0 0 ${width + skew + 12} ${H + 12}`);
-    svg.style.setProperty('--cells', width + skew + 12);
+    vbW = width + skew + 12;
+    svg.setAttribute('viewBox', `0 0 ${vbW} ${H + 12}`);
+    svg.style.setProperty('--cells', vbW);
+    for (const s of segs) s.th = 0.05 + rnd() * 0.9;                // the order segments give way as presence fades
+    size();
   }
+  function size() { if (k) { svg.style.width = (vbW * k).toFixed(1) + 'px'; svg.style.height = ((H + 12) * k).toFixed(1) + 'px'; } }
   const api = {
+    // fixed letter size: k pixels per display unit, whatever the line length
+    setScale(x) { k = x; size(); },
+    // presence 0..1: how much of the display is there at all; segments give way one by one, flickering at the edge
+    setPresence(x) { pres = Math.min(1, Math.max(0, x)); },
     get text() { return text; }, get mode() { return mode; },
     setText(str, o = {}) {
       str = toLCD(str);
@@ -133,6 +146,12 @@ export function createLCD(host, opts = {}) {
         else if (lostT >= 0) target = s.on && lostT < s.rev ? 1 : GHOST_LEVEL;
         if (!reduced && s.spark > 0 && mode !== 'dormant') target = Math.max(target, 0.85);
         if (s.drop > 0) target = GHOST_LEVEL * 2;
+        if (pres < 1) {
+          const edge = pres - s.th;
+          if (edge < 0) target = 0;
+          else if (edge < 0.1 && !reduced && rnd() < dt * 6) s.drop = 0.05 + rnd() * 0.08;
+          target *= Math.min(1, pres * 4);                              // the unlit cells go too, so nothing is left at zero
+        }
         // segments switch fast, as LCD segments do, with a short tail when they go out
         s.v += (target - s.v) * Math.min(1, dt * (target > s.v ? 40 : 18));
         const o = s.v.toFixed(3);
