@@ -27,9 +27,17 @@
   <label><input type="checkbox" id="rm"> reduced motion</label>
 </div>
 <div class="stage small" id="b"></div>
-<div class="note">The same lettering at dial size: DEJA VU FM 92.3. States: dormant, searching, acquire, locked, weak (locked, low reception), lost.</div>
+<div class="note">The same lettering at dial size. States: dormant, searching, acquire, locked, weak (locked, low reception), lost.</div>
+<div class="note" style="opacity:.85;padding-bottom:6px">Station approach: drag slowly. This is how the dial line forms as a station's signal grows.</div>
+<div id="c" style="position:relative;height:60px;margin:0 4vw;overflow:hidden"></div>
+<div class="row">
+  <label><input type="range" id="sg" min="0" max="1" step="0.001" value="0" style="width:min(70vw,420px)"> signal</label>
+  <select id="st" aria-label="Station" style="font:inherit;color:#ffad32;background:#140b03;border:1px solid #4a2a08;border-radius:6px;padding:6px">
+    <option>Deja Vu FM|92.3</option><option>London Underground|89.4</option><option>Kool FM|94.5</option><option>Rinse FM|100.3</option></select>
+  <label><input type="range" id="tp" min="0" max="1" step="0.001" value="1" style="width:min(50vw,260px)"> title presence (top)</label>
+</div>
 <script type="module">
-import { createLCD } from './lcd.js';
+import { createLCD, measure, toLCD, CELL } from './lcd.js';
 let A, B, reducedForced = false;
 function build() {
   document.getElementById('a').replaceChildren(); document.getElementById('b').replaceChildren();
@@ -51,11 +59,25 @@ document.getElementById('intro').onclick = () => {
   setTimeout(() => A.setMode('searching'), 250);
   setTimeout(() => A.acquire(), 800);
 };
+// the dial line, built exactly as the piece builds it
+const C = document.getElementById('c'), Fq = createLCD(C), Nm = createLCD(C);
+for (const l of [Fq, Nm]) { l.el.style.position = 'absolute'; l.el.style.left = '0'; l.el.style.top = '8px'; l.setMode('locked'); }
+let cx = 0;
+const tp = document.getElementById('tp');
+tp.oninput = () => A.setPresence(+tp.value);
 let last = performance.now();
 (function loop(now) {
   const dt = (now - last) / 1000; last = now;
   A.setQuality(+q.value); B.setQuality(+q.value); document.getElementById('qv').textContent = (+q.value).toFixed(2);
-  A.tick(dt); B.tick(dt); requestAnimationFrame(loop);
+  const [nm, fq] = document.getElementById('st').value.split('|'), k = Math.min(0.42, (C.clientWidth - 20) / measure('LONDON UNDERGROUND 89.4'));
+  Fq.setScale(k); Nm.setScale(k);
+  if (Fq.text !== fq) Fq.setText(fq); if (Nm.text !== toLCD(nm)) Nm.setText(nm);
+  const p = +document.getElementById('sg').value, pe = p * p * (3 - 2 * p), gap = (CELL.SPACE + 2) * k, nw = measure(nm) * k, fw = measure(fq) * k;
+  Nm.setPresence(p); Nm.el.style.opacity = Math.min(1, p * 5);
+  cx += ((nw + gap) / 2 * pe - cx) * Math.min(1, dt * 7);
+  const fl = C.clientWidth / 2 - fw / 2 + cx;
+  Fq.el.style.transform = `translateX(${fl}px)`; Nm.el.style.transform = `translateX(${fl - gap - nw}px)`;
+  A.tick(dt); B.tick(dt); Fq.tick(dt); Nm.tick(dt); requestAnimationFrame(loop);
 })(last);
 window.__lcd = { get A() { return A; }, get B() { return B; } };
 </script>

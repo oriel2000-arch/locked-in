@@ -17,19 +17,16 @@ const { W, H } = CELL, T = 5.8, GAP = 1.2, hT = T / 2;
 // joints of the character cell
 const J = { TL: [hT, hT], TC: [W / 2, hT], TR: [W - hT, hT], ML: [hT, H / 2], MC: [W / 2, H / 2], MR: [W - hT, H / 2],
   BL: [hT, H - hT], BC: [W / 2, H - hT], BR: [W - hT, H - hT] };
-const C5 = 9;   // D's bevelled right corners
 const SEG = {
   a: ['TL', 'TR'], b: ['TR', 'MR'], c: ['MR', 'BR'], d: ['BL', 'BR'], e: ['ML', 'BL'], f: ['TL', 'ML'],
   g1: ['ML', 'MC'], g2: ['MC', 'MR'], i: ['TC', 'MC'], l: ['MC', 'BC'],
   h: ['TL', 'MC'], j: ['TR', 'MC'], k: ['BL', 'MC'], m: ['BR', 'MC'],
   uk: ['ML', 'TR'], lk: [[W / 2 - 3, H / 2 + 1], 'BR'], n: ['TL', 'BR'], vl: ['ML', 'BC'], vr: ['MR', 'BC'],
-  Da: ['TL', [W - hT - C5, hT]], Dt: [[W - hT - C5, hT], [W - hT, hT + C5]], Db: [[W - hT, hT + C5], 'MR'],
-  Dc: ['MR', [W - hT, H - hT - C5]], Dbt: [[W - hT, H - hT - C5], [W - hT - C5, H - hT]], Dd: ['BL', [W - hT - C5, H - hT]],
 };
 // the faint cell every character sits in, visible when the display is dormant
 const GHOST = ['a', 'b', 'c', 'd', 'e', 'f', 'g1', 'g2', 'i', 'l', 'h', 'j', 'k', 'm'];
 const GLYPH = {
-  A: 'a b c e f g1 g2', B: 'a b c d i l g2', C: 'a f e d', D: 'Da Dt Db Dc Dbt Dd f e', E: 'a f e d g1 g2', F: 'a f e g1 g2',
+  A: 'a b c e f g1 g2', B: 'a b c d i l g2', C: 'a f e d', D: 'a b c d i l', E: 'a f e d g1 g2', F: 'a f e g1 g2',
   G: 'a f e d c g2', H: 'f e b c g1 g2', I: 'a d i l', J: 'b c d e', K: 'f e uk lk', L: 'f e d', M: 'f e b c h j',
   N: 'f e b c n', O: 'a b c d e f', P: 'a b f e g1 g2', Q: 'a b c d e f m', R: 'a b f e g1 g2 m', S: 'a f g1 g2 c d',
   T: 'a i l', U: 'f e d c b', V: 'f vl vr b', W: 'f e c b k m', X: 'h j k m', Y: 'h j l', Z: 'a j k d',
@@ -76,7 +73,7 @@ export function createLCD(host, opts = {}) {
         g0.appendChild(el); segs.push({ el, on: true, v: GHOST_LEVEL, spark: 0, drop: 0, rev: 0 }); x += CELL.DOT; continue;
       }
       const on = new Set((GLYPH[ch] || '').split(' ').filter(Boolean));
-      const keys = [...new Set([...GHOST.filter(k => !(ch === 'D' && 'abc'.includes(k))), ...on])];
+      const keys = [...new Set([...GHOST, ...on])];
       for (const k of keys) {
         const el = document.createElementNS(NS, 'polygon');
         el.setAttribute('points', POLY[k]); el.setAttribute('transform', `translate(${x} 0)`);
@@ -109,10 +106,10 @@ export function createLCD(host, opts = {}) {
           if (ch === ' ') continue;
           if (ch === '.') { i++; continue; }
           const on = new Set((GLYPH[ch] || '').split(' ').filter(Boolean));
-          const keys = [...new Set([...GHOST.filter(k => !(ch === 'D' && 'abc'.includes(k))), ...on])];
+          const keys = [...new Set([...GHOST, ...on])];
           for (const k of keys) { const s = segs[i++]; if (!s) break; s.on = on.has(k); }
         }
-        // a cell whose segment list changed (D) needs a fresh layout
+        // a cell whose segment list changed needs a fresh layout
         if (i !== segs.length) layout(str);
       } else layout(str);
       text = str; svg.setAttribute('aria-label', str);
@@ -148,9 +145,8 @@ export function createLCD(host, opts = {}) {
         if (s.drop > 0) target = GHOST_LEVEL * 2;
         if (pres < 1) {
           const edge = pres - s.th;
-          if (edge < 0) target = 0;
-          else if (edge < 0.1 && !reduced && rnd() < dt * 6) s.drop = 0.05 + rnd() * 0.08;
-          target *= Math.min(1, pres * 4);                              // the unlit cells go too, so nothing is left at zero
+          if (edge < 0) target = GHOST_LEVEL;                           // not there yet: an unlit cell
+          else if (edge < 0.12 && !reduced && rnd() < dt * 5) s.drop = 0.05 + rnd() * 0.09;   // newly arrived segments flicker
         }
         // segments switch fast, as LCD segments do, with a short tail when they go out
         s.v += (target - s.v) * Math.min(1, dt * (target > s.v ? 40 : 18));
