@@ -1177,23 +1177,13 @@ function frame(now) {
   const f = freqAt(nav.view), locked = amb > 0.85 && Math.abs(nav.view - Math.round(nav.view)) < 0.04;
   const clear = ac ? 1 - U.uStatic.value : amb;
   if (dial.live) {
-    // the station line forms the way the towers do: as a station's signal grows, the frequency slides right
-    // and the name's segments arrive a few at a time, so the whole line is complete and centred when you're locked on.
-    // Back off and it comes apart the same way. Nothing here runs on a timer; it all follows the signal.
+    // the frequency is pinned at the centre. The station's name sits under it and is there only when you're
+    // actually on the station: it assembles segment by segment on the lock and comes apart when you tune off.
     const n = Math.min(NS - 1, Math.max(0, Math.round(nav.view))), S = STATIONS[n];
     const fs = locked ? S.f.toFixed(1) : f.toFixed(1);
-    if (fs !== freqLCD.text) freqLCD.setText(fs);
-    const nm = toLCD(S.name);
-    if (nm !== nameLCD.text) nameLCD.setText(nm);
-    const p = Math.min(1, Math.max(0, (sig[n] - 0.08) / 0.8)), pe = p * p * (3 - 2 * p);
-    nameLCD.setPresence(reducedMotion ? (p > 0.5 ? 1 : 0) : p);
-    nameLCD.el.style.opacity = Math.min(1, p * 5).toFixed(3);       // unlit cells only once the name is on its way
-    const gap = (CELL.SPACE + 2) * lay.k, nameW = measure(nm) * lay.k;
-    const goal = (nameW + gap) / 2 * (reducedMotion ? (p > 0.5 ? 1 : 0) : pe);
-    dial.x += (goal - dial.x) * (reducedMotion ? 1 : Math.min(1, dt * 7));   // a touch of easing on top, so it never twitches
-    const fw = measure(fs) * lay.k, fl = innerWidth / 2 - fw / 2 + dial.x;
-    freqLCD.el.style.transform = `translateX(${fl.toFixed(2)}px)`;
-    nameLCD.el.style.transform = `translateX(${(fl - gap - nameW).toFixed(2)}px)`;
+    if (fs !== freqLCD.text) { freqLCD.setText(fs); centre(freqLCD, lay.k); }
+    if (locked && dial.on !== n) { dial.on = n; nameLCD.setPresence(0); nameLCD.setText(toLCD(S.name)); centre(nameLCD, lay.kn); nameLCD.setPresence(1); }
+    else if (!locked && dial.on >= 0) { dial.on = -1; nameLCD.setPresence(0); }
     freqLCD.setQuality(0.55 + 0.45 * clear); nameLCD.setQuality(clear);
   }
   // the title sits at the start of the dial like a station with no tower. After the tap it forms segment by segment,
@@ -1202,7 +1192,7 @@ function frame(now) {
   const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.03) / 0.3))) : 0;
   tsig += (tTarget - tsig) * Math.min(1, dt * (tTarget > tsig ? 0.75 : 0.9));
   titleLCD.setPresence(reducedMotion ? (tTarget > 0.5 ? 1 : 0) : Math.min(1, tsig / 0.9));
-  titleLCD.el.style.opacity = titleOn ? (1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.25) / 0.25)))).toFixed(3) : '1';
+  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.3) / 0.3))) : 1);   // only the empty cells fade, late
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
   titleLCD.tick(dt); freqLCD.tick(dt); nameLCD.tick(dt);
   composer.render();
@@ -1217,25 +1207,27 @@ function wake() { if (!nav.touched) { nav.touched = true; setTimeout(() => hintE
 // the title: before the tap, only its unlit cells. A tap starts the sound and the title forms; the frequency
 // display comes on at the bottom.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches, TITLE_U = -0.45;   // where the dial starts
-const titleLCD = createLCD(document.getElementById('title')), freqLCD = createLCD(dialEl), nameLCD = createLCD(dialEl);
-const dial = { live: false, x: 0 };
+const titleLCD = createLCD(document.getElementById('title'), { stagger: 1.1 }), freqLCD = createLCD(dialEl), nameLCD = createLCD(dialEl, { stagger: 0.4 });
+const dial = { live: false, on: -1 };
 let titleOn = false, tsig = 0;
 titleLCD.setText('LOCKED IN'); titleLCD.setMode('locked'); titleLCD.setPresence(0);
-nameLCD.setMode('locked'); nameLCD.setPresence(0);
+nameLCD.setMode('locked'); nameLCD.setPresence(0); nameLCD.setGhost(0); nameLCD.el.classList.add('name');
 // one letter height for every line, chosen so the longest station line fits the screen
-const LONGEST = Math.max(...STATIONS.map(S => measure(`${S.name} ${S.f.toFixed(1)}`)));
-let lay = { k: 0.42 };
+let lay = { k: 0.42, kn: 0.28 };
+const LONGEST_NAME = Math.max(...STATIONS.map(S => measure(S.name)));
+function centre(l, k) { l.el.style.transform = `translateX(${(innerWidth / 2 - measure(l.text || ' ') * k / 2).toFixed(2)}px)`; }
 function layoutDisplays() {
-  lay.k = Math.min(0.42, (innerWidth - 40) / LONGEST);
-  freqLCD.setScale(lay.k); nameLCD.setScale(lay.k);
-  if (!dial.live) freqLCD.el.style.transform = `translateX(${(innerWidth / 2 - measure(freqLCD.text || '88.8') * lay.k / 2).toFixed(2)}px)`;
+  lay.k = Math.min(0.42, (innerWidth - 40) / measure('100.3'));
+  lay.kn = Math.min(lay.k * 0.66, (innerWidth - 40) / LONGEST_NAME);
+  freqLCD.setScale(lay.k); nameLCD.setScale(lay.kn);
+  centre(freqLCD, lay.k); centre(nameLCD, lay.kn);
   const tk = Math.min(1.05, (innerWidth - 56) / measure('LOCKED IN'));
   titleLCD.setScale(tk);
   Object.assign(titleLCD.el.style, { left: ((innerWidth - measure('LOCKED IN') * tk) / 2).toFixed(1) + 'px', top: (innerHeight * 0.42 - 31 * tk).toFixed(1) + 'px' });
 }
 layoutDisplays(); addEventListener('resize', layoutDisplays);
-freqLCD.setText(freqAt(nav.view).toFixed(1)); layoutDisplays();     // the dial is there, unpowered, before you tap
-function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1), { acquire: true }); }
+freqLCD.setText(freqAt(nav.view).toFixed(1)); layoutDisplays();      // the dial is there, unpowered, before you tap
+function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1), { acquire: true }); centre(freqLCD, lay.k); }
 const begin = document.getElementById('begin');
 begin.addEventListener('click', async () => {
   unlockTapes(); begin.classList.add('gone'); titleOn = true;

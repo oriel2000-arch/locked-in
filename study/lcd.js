@@ -59,7 +59,7 @@ export function createLCD(host, opts = {}) {
   svg.setAttribute('role', 'img'); svg.classList.add('lcd');
   const g0 = document.createElementNS(NS, 'g'); svg.appendChild(g0);
   host.appendChild(svg);
-  let segs = [], text = '', mode = 'dormant', k = 0, vbW = 1, pres = 1, q = 1, acq = -1, lostT = -1, bloom = 1, peak = 0, rng = 1234567;
+  let segs = [], text = '', mode = 'dormant', k = 0, vbW = 1, pres = 1, ghost = 1, stagger = opts.stagger ?? 0.9, q = 1, acq = -1, lostT = -1, bloom = 1, peak = 0, rng = 1234567;
   const rnd = () => ((rng = (rng * 16807) % 2147483647) / 2147483647);
 
   function layout(str) {
@@ -86,7 +86,7 @@ export function createLCD(host, opts = {}) {
     vbW = width + skew + 12;
     svg.setAttribute('viewBox', `0 0 ${vbW} ${H + 12}`);
     svg.style.setProperty('--cells', vbW);
-    for (const s of segs) s.th = 0.05 + rnd() * 0.9;                // the order segments give way as presence fades
+    for (const s of segs) { s.th = 0.05 + rnd() * 0.9; s.vis = pres > s.th; s.want = s.vis; s.t = 0; s.fl = 0; }   // each segment's own threshold
     size();
   }
   function size() { if (k) { svg.style.width = (vbW * k).toFixed(1) + 'px'; svg.style.height = ((H + 12) * k).toFixed(1) + 'px'; } }
@@ -95,6 +95,8 @@ export function createLCD(host, opts = {}) {
     setScale(x) { k = x; size(); },
     // presence 0..1: how much of the display is there at all; segments give way one by one, flickering at the edge
     setPresence(x) { pres = Math.min(1, Math.max(0, x)); },
+    // how visible the unlit cells are, 0..1
+    setGhost(x) { ghost = Math.min(1, Math.max(0, x)); },
     get text() { return text; }, get mode() { return mode; },
     setText(str, o = {}) {
       str = toLCD(str);
@@ -143,11 +145,13 @@ export function createLCD(host, opts = {}) {
         else if (lostT >= 0) target = s.on && lostT < s.rev ? 1 : GHOST_LEVEL;
         if (!reduced && s.spark > 0 && mode !== 'dormant') target = Math.max(target, 0.85);
         if (s.drop > 0) target = GHOST_LEVEL * 2;
-        if (pres < 1) {
-          const edge = pres - s.th;
-          if (edge < 0) target = GHOST_LEVEL;                           // not there yet: an unlit cell
-          else if (edge < 0.12 && !reduced && rnd() < dt * 5) s.drop = 0.05 + rnd() * 0.09;   // newly arrived segments flicker
-        }
+        // presence: each segment crosses its own threshold, then waits its own moment before it changes, so a word
+        // assembles or comes apart piece by piece even if presence jumps at once. A segment about to go flickers first.
+        const want = pres > s.th;
+        if (want !== s.want) { s.want = want; s.t = reduced ? 0 : rnd() * stagger; s.fl = want ? 0 : (reduced ? 0 : 0.12 + rnd() * 0.12); }
+        if (s.want !== s.vis) { s.t -= dt; if (s.t <= 0) { if (s.fl > 0) { s.fl -= dt; if (rnd() < dt * 30) s.drop = 0.03 + rnd() * 0.04; } else { s.vis = s.want; if (s.vis && !reduced) s.drop = rnd() < 0.5 ? 0.04 + rnd() * 0.06 : 0; } } }
+        if (!s.vis) target = GHOST_LEVEL;
+        if (target <= GHOST_LEVEL * 2) target *= ghost;
         // segments switch fast, as LCD segments do, with a short tail when they go out
         s.v += (target - s.v) * Math.min(1, dt * (target > s.v ? 40 : 18));
         const o = s.v.toFixed(3);
