@@ -705,7 +705,7 @@ for (let k = 0; k < 2000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500;
 
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
-  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(16).fill(0) }, uCtr: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(16).fill(1) }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
+  uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(16).fill(0) }, uCtr: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(16).fill(1) }, uStatic: { value: 1 }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
   uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
 };
@@ -720,7 +720,7 @@ STATIONS.forEach((S, i) => U.uCtr.value[i].copy(S.mid));
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uStatic; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
     attribute float aTower; attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
     varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -803,6 +803,16 @@ const pointsMat = new THREE.ShaderMaterial({
         b = (0.45 + 0.6*min(l, 1.4)) * vis * mix(0.3, 1.0, e);
       }
       b *= wv;                                                          // waiting points stay dark until they're nearly home (windows included)
+      // the air fizzes with the static: every floating particle flickers on its own fast rhythm, livelier the more static
+      // there is, settling as a station comes clear. Now and then one sparks. Formed marks and the street stay steady.
+      float loose = isDust ? 1.0 : isRoute ? 0.0 : 1.0 - smoothstep(0.5, 0.95, e);
+      if (loose > 0.0) {
+        float rate = 11.0 + 14.0*h(id*2.7);
+        float r = h(floor(uTime*rate) + id*0.31);
+        float amt = (0.18 + 0.5*uStatic) * loose;
+        float spark = step(0.996, h(floor(uTime*9.0) + id*1.7)) * (0.35 + 0.65*uStatic) * loose;
+        b *= (1.0 + amt*(r*2.0 - 1.0)*0.7) * (1.0 + 2.2*spark);
+      }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = max(-mv.z, 0.1);
       b *= exp(-d*0.0028);
@@ -1035,6 +1045,7 @@ function listen(dt) {
     clear = Math.max(clear, lv[i] * q * capture);
   }
   staticG.gain.setTargetAtTime(0.015 + 0.3 * Math.pow(1 - clear, 1.3), now, 0.08);
+  U.uStatic.value += ((1 - clear) - U.uStatic.value) * Math.min(1, dt * 4);
   // the heterodyne whistle: a thin tone that slides as you tune, only just off a station
   const wd = nearD, wAmt = wd > 0.04 && wd < 0.34 ? Math.sin(Math.PI * (wd - 0.04) / 0.3) : 0;
   whistle.frequency.setTargetAtTime(260 + wd * 7200, now, 0.05); whistleG.gain.setTargetAtTime(0.012 * wAmt * wAmt, now, 0.08);
@@ -1138,6 +1149,7 @@ function frame(now) {
   U.uSig.value[NS] = amb;
   U.uSignal.value = amb; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
   dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell;
+  if (!ac) U.uStatic.value += ((1 - amb) - U.uStatic.value) * Math.min(1, dt * 4);
   listen(dt);
   // the camera floats around whichever estate you're nearest, pulling back as it crosses between them.
   // The lens stays level and shifts up, so verticals stay vertical.
