@@ -1011,10 +1011,11 @@ function tapes() {
     if (!changing && el.readyState >= 1) go(); else { el.preload = 'auto'; el.addEventListener('loadedmetadata', go, { once: true }); el.load(); }
   });
 }
-const band = (lo, hi) => { const n = fft.length, f = ac.sampleRate / 2 / n; let s = 0, c = 0; for (let i = Math.floor(lo / f); i <= Math.min(n - 1, Math.ceil(hi / f)); i++) { s += fft[i]; c++; } return c ? s / c / 255 : 0; };
+const band = (lo, hi) => { const n = fft.length, f = (ac ? ac.sampleRate : 48000) / 2 / n; let s = 0, c = 0; for (let i = Math.floor(lo / f); i <= Math.min(n - 1, Math.ceil(hi / f)); i++) { s += fft[i]; c++; } return c ? s / c / 255 : 0; };
 const env = { bass: 0, mid: 0, high: 0 }, slow = { k: 0, s: 0 }, beat = { k: 0, s: 0 };
 const eq = new Float32Array(16), eqPk = new Float32Array(16).fill(0.3), eqFl = new Float32Array(16).fill(0.05);
 function listen(dt) {
+  if (REC) { if (recF) { fft = recF.fft; U.uStatic.value += (recF.st - U.uStatic.value) * Math.min(1, dt * 4); analyse(dt, U.uSignal.value); } return; }
   if (!ac || !analyser) return;
   const s = U.uSignal.value, now = ac.currentTime;
   tapes();
@@ -1051,6 +1052,10 @@ function listen(dt) {
   const wd = nearD, wAmt = wd > 0.04 && wd < 0.34 ? Math.sin(Math.PI * (wd - 0.04) / 0.3) : 0;
   whistle.frequency.setTargetAtTime(260 + wd * 7200, now, 0.05); whistleG.gain.setTargetAtTime(0.012 * wAmt * wAmt, now, 0.08);
   analyser.getByteFrequencyData(fft);
+  analyse(dt, s);
+}
+// the music read off the analyser: envelopes, beats and the 16-band meter the towers light by
+function analyse(dt, s) {
   // smoothed envelopes: quick to rise, slow to fall, so the city listens rather than flashes
   for (const [k, v] of [['bass', band(30, 140)], ['mid', band(300, 2000)], ['high', band(4000, 12000)]]) {
     const rate = v > env[k] ? 6 : 1.6; env[k] += (v - env[k]) * Math.min(1, dt * rate);
@@ -1069,6 +1074,10 @@ function listen(dt) {
     U.uEq.value[i] = eq[i] * s;
   }
 }
+// recording mode (#rec): a page driven frame by frame from outside, for rendering clips. The audio is prepared
+// offline; each step hands in the dial position, the analyser's spectrum and how much static there is.
+const REC = new URLSearchParams(location.hash.slice(1)).has('rec');
+let recF = null;
 
 /* =====================================================================
    TUNING: position along the walk is the frequency. Arrows or a swipe move you; near a station the dial
@@ -1139,8 +1148,8 @@ if (params.has('key')) document.documentElement.classList.add('key');
 const t0 = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  const t = freeze ?? (now - t0) / 1000;
-  if (freeze == null) steer(dt);
+  const t = freeze ?? (REC ? window.__recT0 + now / 1000 : (now - t0) / 1000);
+  if (freeze == null && !REC) steer(dt);
   nav.view = freeze != null ? nav.u : nav.view + (nav.u - nav.view) * Math.min(1, dt * 6);
   // each station's signal: strongest on its frequency, gone a third of the way to the next. Lock-in is slow, letting go quicker.
   let amb = 0;
@@ -1153,7 +1162,7 @@ function frame(now) {
   U.uSig.value[NS] = amb;
   U.uSignal.value = amb; U.uTime.value = t; U.uSize.value = ctl.size; U.uEqAmt.value = ctl.eq; U.uDensity.value = ctl.density; U.uReact.value = ctl.react; U.uNeg.value = ctl.neg;
   dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell;
-  if (!ac) U.uStatic.value += ((1 - amb) - U.uStatic.value) * Math.min(1, dt * 4);
+  if (!ac && !REC) U.uStatic.value += ((1 - amb) - U.uStatic.value) * Math.min(1, dt * 4);
   listen(dt);
   // key image only: no sound plays when rendering a still, so stand in for a loud moment of the tape,
   // the windows following the music, a kick landing, a little static in the air
@@ -1207,7 +1216,7 @@ function frame(now) {
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
   titleLCD.tick(dt); freqLCD.tick(dt); nameLCD.tick(dt);
   composer.render();
-  requestAnimationFrame(frame);
+  if (!REC) requestAnimationFrame(frame);
 }
 
 /* ---------------- interface and developer controls ---------------- */
@@ -1264,5 +1273,11 @@ window.addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') pa
 }
 if (params.has('clean')) { begin.classList.add('gone'); titleOn = true; tsig = 1; dial.live = true; freqLCD.setMode('locked'); if (panel.isConnected) panel.classList.add('hidden'); }
 
-requestAnimationFrame(frame);
+if (REC) {
+  // the clock starts where the key image was taken, so the camera begins at the same angle
+  const T0 = +(params.get('t0') || 180); let simNow = 0; last = 0; camT = T0 * ctl.camera;
+  window.__rec = { step(ms, u, fftArr, st) { nav.u = u; recF = { fft: Uint8Array.from(fftArr), st }; simNow += ms; frame(simNow); },
+    t0: T0, setView(u) { nav.u = nav.view = u; } };
+  window.__recT0 = T0; document.getElementById('veil').style.display = 'none';
+} else requestAnimationFrame(frame);
 document.getElementById('veil').style.opacity = 0;
