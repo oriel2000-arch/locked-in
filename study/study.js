@@ -43,11 +43,11 @@ const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 3000);
    ===================================================================== */
 const MK = { dot: 0, cross: 1, dash: 2, cell: 3, x: 4 };
 const home = [], colr = [], attr = [], winId = [], mark = [], extra = [], towerIx = [];
-let curWin = 0, curTower = 0, THR_SHIFT = 0;
+let curWin = 0, curTower = 0, THR_SHIFT = 0, TAG = 0;   // TAG marks lamp light: 2 a lamp head, 3 its pool
 function pt(x, y, z, c, kind, bright, ord, m = MK.dot, dir = [0, 0, 0], size = 0.2, cell = rnd()) {
   home.push(x, y, z); colr.push(c.r, c.g, c.b);
   attr.push(Math.min(0.98, ord[0] + rnd() * (ord[1] - ord[0]) + THR_SHIFT), rnd() * 6.283, kind, bright);
-  winId.push(kind === 0 ? curWin : rnd()); mark.push(m, dir[0], dir[1], dir[2]); extra.push(cell, size); towerIx.push(curTower);
+  winId.push(kind === 0 ? curWin : TAG || rnd()); mark.push(m, dir[0], dir[1], dir[2]); extra.push(cell, size); towerIx.push(curTower);
 }
 // formation order: the beacon and the lit flats first, then the stair, the grid; the concrete last.
 // Dissolution runs in reverse, so the frame goes first and a few lit windows linger.
@@ -595,9 +595,12 @@ const LAMPS = P.lamps || [[-30, 24], [0, 26], [30, 24], [-56, 42], [52, 40], [24
 for (const [x, z] of LAMPS) {
   const L = { c: [x, 0, z], u: [1, 0, 0], n: [0, 0, 1] };
   fragV(L, 0, 0, 7.4, 0, 7, 0.06, ORDER.lamp, 0.8, 0.9);
+  TAG = 2;
   pt(x, 7.7, z, C('sodium'), 7, 1.0, ORDER.lamp, MK.cross, [0, 0, 0], 0.8);
   pt(x, 7.7, z, C('amber'), 7, 0.6, ORDER.lamp, MK.cell, [0, 0, 0], 0.25);
+  TAG = 3;
   for (let i = -20; i <= 20; i++) for (let j = -20; j <= 20; j++) { const r2 = (i * i + j * j) * 0.2; if (rnd() < 0.3 * Math.exp(-r2 / 18)) pt(x + i * 0.45 + (rnd() - .5) * 0.4, 0.02, z + j * 0.45 + (rnd() - .5) * 0.4, C('sodium'), 7, 0.1 + rnd() * 0.1, ORDER.lamp, MK.dot, [0, 0, 0], 0.05); }
+  TAG = 0;
 }
 for (const a of P.low || []) lowRise(...a);
 /* ---------------- street mist: a thin low layer of motes, dark unless something lights it. Each lamp throws
@@ -675,9 +678,12 @@ for (let i = 0; i < NS - 1; i++) {
   for (let t = 0.22, k = 0; t < 0.78; t += 32 / len, k++) {
     const side = k % 2 ? 1 : -1, [x0, z0] = P(t), x = x0 + n[0] * 9 * side, z = z0 + n[2] * 9 * side;
     for (let y = 0; y < 7.4; y += 0.9) pt(x, y + 0.45, z, dim, ROUTE, 0.06, ORDER.low, MK.dash, [0, 1, 0], 0.8);
+    TAG = 2;
     pt(x, 7.7, z, C('sodium'), ROUTE, 0.9, ORDER.low, MK.cross, [0, 0, 0], 0.8);
     pt(x, 7.7, z, C('amber'), ROUTE, 0.5, ORDER.low, MK.cell, [0, 0, 0], 0.25);
+    TAG = 3;
     for (let q = 0; q < 30; q++) { const r = Math.sqrt(rnd()) * 7, a = rnd() * 6.283; pt(x + Math.cos(a) * r, 0.02, z + Math.sin(a) * r, C('sodium'), ROUTE, 0.08 + rnd() * 0.08, ORDER.low, MK.dot, [0, 0, 0], 0.05); }
+    TAG = 0;
   }
   // a terrace either side: two storeys of houses facing the road, a few lights on, a broken roofline
   for (const [t, side, houses] of [[0.32 + rnd() * 0.06, 1, 9 + Math.floor(rnd() * 5)], [0.58 + rnd() * 0.06, -1, 8 + Math.floor(rnd() * 5)]]) {
@@ -692,7 +698,7 @@ for (let i = 0; i < NS - 1; i++) {
     const F = { c: [x0 + n[0] * off * side, 0, z0 + n[2] * off * side], u: d, n: [-n[0] * side, 0, -n[2] * side] };
     routeLine(F, -15, 15, 2.4, 0, 0.07, 0.75);
     for (let g = 0; g <= 10; g++) pt(...at(F, -15 + g * 3, 1.2, 0), dim, ROUTE, 0.05, ORDER.low, MK.dash, [0, 1, 0], 2.2);
-    pt(...at(F, 0, 3.4, 0.4), C('sodium'), ROUTE, 0.7, ORDER.low, MK.cross, [0, 0, 0], 0.6); }
+    TAG = 2; pt(...at(F, 0, 3.4, 0.4), C('sodium'), ROUTE, 0.7, ORDER.low, MK.cross, [0, 0, 0], 0.6); TAG = 0; }
 
 }
 /* ---------------- far city: other estates on the horizon, a few lit windows each, two red aircraft lights ---------------- */
@@ -823,6 +829,9 @@ const pointsMat = new THREE.ShaderMaterial({
         float vis = mix(1.0, step(aX.x, clamp(l*1.25, 0.0, 1.0)), smoothstep(0.5, 0.9, e));
         b = (0.45 + 0.6*min(l, 1.4)) * vis * mix(0.3, 1.0, e);
       }
+      // street lamps swell as you pass them, then settle behind you: the head bright enough to glow, its pool lifting with it
+      if (aWin > 1.5) { float pass = 1.0 - smoothstep(18.0, 80.0, length(p.xz - uFocus.xz)); pass *= pass;
+        b *= aWin < 2.5 ? mix(0.6, 4.0, pass) : 1.0 + 2.0*pass; }
       b *= wv;                                                          // waiting points stay dark until they're nearly home (windows included)
       // the air fizzes with the static: every floating particle flickers on its own fast rhythm, livelier the more static
       // there is, settling as a station comes clear. Now and then one sparks. Formed marks and the street stay steady.
@@ -925,7 +934,7 @@ composer.addPass(dith);
 // It comes after the print, so the grain survives underneath. Off entirely the rest of the time.
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0, 0.55, 0.52);
 { const ss = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => ss(Math.ceil(w / 2), Math.ceil(h / 2)); }   // half size: soft light needs no detail
-bloom.enabled = false; composer.addPass(bloom);
+composer.addPass(bloom);
 let glow = 0;
 
 function resize() {
@@ -1242,7 +1251,8 @@ function frame(now) {
   // glow follows the lock: grows as the station comes clear, gone quicker when you tune away
   const lockedness = smooth(Math.min(1, Math.max(0, (amb - 0.82) / 0.18))) * (1 - smooth(Math.min(1, Math.abs(nav.view - Math.round(nav.view)) / 0.08)));
   glow += (lockedness - glow) * Math.min(1, dt * (lockedness > glow ? 0.9 : 3));
-  bloom.strength = 0.85 * glow; bloom.enabled = glow > 0.01;
+  // the glow is always there for the lamps you pass; a locked tower lowers the bar so its windows join in
+  bloom.strength = Math.max(0.8, 0.85 * glow); bloom.threshold = 0.88 - 0.36 * glow;
   composer.render();
   if (!REC) requestAnimationFrame(frame);
 }
