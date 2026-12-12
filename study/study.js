@@ -8,6 +8,7 @@ import { createLCD, toLCD, measure, CELL } from './lcd.js';
 import { EffectComposer } from './vendor/three/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from './vendor/three/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from './vendor/three/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from './vendor/three/jsm/postprocessing/UnrealBloomPass.js';
 
 THREE.ColorManagement.enabled = true;
 
@@ -868,7 +869,7 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateri
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }`,
   fragmentShader: `uniform float uSignal, uTime; uniform vec3 uHaze, uSod, uSlate; varying vec2 vUv;
     void main(){ float y = vUv.y; float s = smoothstep(0.0, 1.0, uSignal);
-      vec3 c = uSlate*0.07*(0.3 + 0.7*y);
+      vec3 c = vec3(0.00009, 0.00006, 0.00004)*(0.3 + 0.7*y);       // true black, a breath warm: the dither leaves only a sparse grain
       float low = exp(-pow((y - 0.22)/0.09, 2.0));                 // kept thin and close to the ground
       c += (uHaze*0.003 + uSod*0.0005) * low * (0.15 + 0.85*s);
       c += uSod * 0.001 * exp(-pow((y - 0.19)/0.05, 2.0)) * s * (0.85 + 0.15*sin(uTime*0.11));
@@ -903,6 +904,12 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.addPass(new RenderPass(scene, camera));
 const dith = new ShaderPass(Dither);
 composer.addPass(dith);
+// the earned glow: only a locked-in tower blooms, and only its brightest light (windows, the lit stair).
+// It comes after the print, so the grain survives underneath. Off entirely the rest of the time.
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0, 0.55, 0.52);
+{ const ss = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => ss(Math.ceil(w / 2), Math.ceil(h / 2)); }   // half size: soft light needs no detail
+bloom.enabled = false; composer.addPass(bloom);
+let glow = 0;
 
 function resize() {
   const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
@@ -1215,6 +1222,10 @@ function frame(now) {
   titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.3) / 0.3))) : 1);   // only the empty cells fade, late
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
   titleLCD.tick(dt); freqLCD.tick(dt); nameLCD.tick(dt);
+  // glow follows the lock: grows as the station comes clear, gone quicker when you tune away
+  const lockedness = smooth(Math.min(1, Math.max(0, (amb - 0.82) / 0.18))) * (1 - smooth(Math.min(1, Math.abs(nav.view - Math.round(nav.view)) / 0.08)));
+  glow += (lockedness - glow) * Math.min(1, dt * (lockedness > glow ? 0.9 : 3));
+  bloom.strength = 0.85 * glow; bloom.enabled = glow > 0.01;
   composer.render();
   if (!REC) requestAnimationFrame(frame);
 }
