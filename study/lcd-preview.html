@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOCKED IN lettering preview</title>
+<style>
+  html,body{margin:0;background:#000;color:#ffad32;font:13px/1.4 -apple-system,Helvetica,Arial,sans-serif;min-height:100%}
+  .lcd{fill:#ffbf2c;filter:drop-shadow(0 0 calc(1.6px*var(--bloom,1)) rgba(255,215,120,.95)) drop-shadow(0 0 calc(7px*var(--bloom,1)) rgba(255,120,15,.78)) drop-shadow(0 0 calc(20px*var(--bloom,1)) rgba(255,90,0,.32));display:block;height:100%;width:auto;max-width:100%}
+  .stage{height:30vh;display:flex;align-items:center;justify-content:center;padding:4vh 4vw}
+  .stage.small{height:9vh}
+  .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:6px 12px}
+  button,input,label{font:inherit;color:#ffad32;background:#140b03;border:1px solid #4a2a08;border-radius:6px;padding:7px 12px}
+  button.on{background:#ffad32;color:#000}
+  label{border:none;background:none}
+  .note{opacity:.55;text-align:center;font-size:11px;letter-spacing:.08em;padding:4px 12px 20px}
+</style>
+</head>
+<body>
+<div class="stage" id="a"></div>
+<div class="row" id="modes"></div>
+<div class="row">
+  <input id="txt" value="LOCKED IN" size="22" aria-label="Text">
+  <button id="set">Show text</button>
+  <button id="intro">Play opening</button>
+  <label><input type="range" id="q" min="0" max="1" step="0.01" value="1"> reception <output id="qv">1.00</output></label>
+  <label><input type="checkbox" id="rm"> reduced motion</label>
+</div>
+<div class="stage small" id="b"></div>
+<div class="note">The same lettering at dial size: DEJA VU FM 92.3. States: dormant, searching, acquire, locked, weak (locked, low reception), lost.</div>
+<script type="module">
+import { createLCD } from './lcd.js';
+let A, B, reducedForced = false;
+function build() {
+  document.getElementById('a').replaceChildren(); document.getElementById('b').replaceChildren();
+  A = createLCD(document.getElementById('a'), { reduced: reducedForced || undefined });
+  B = createLCD(document.getElementById('b'), { reduced: reducedForced || undefined });
+  A.setText(document.getElementById('txt').value); B.setText('DEJA VU FM 92.3');
+  A.setMode('locked'); B.setMode('locked');
+}
+build();
+const MODES = { dormant: l => l.setMode('dormant'), searching: l => l.setMode('searching'), acquire: l => l.acquire(),
+  locked: l => { l.setMode('locked'); q.value = 1; }, weak: l => { l.setMode('locked'); q.value = 0.3; }, lost: l => l.setMode('lost') };
+const modes = document.getElementById('modes'), q = document.getElementById('q');
+for (const [k, f] of Object.entries(MODES)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { f(A); f(B); }; modes.appendChild(b); }
+document.getElementById('set').onclick = () => A.setText(document.getElementById('txt').value, { acquire: true });
+document.getElementById('rm').onchange = e => { reducedForced = e.target.checked; build(); };
+// the opening, as timed in the brief: dormant, searching, resolving, locked with a bloom peak
+document.getElementById('intro').onclick = () => {
+  A.setText('LOCKED IN'); A.setMode('dormant');
+  setTimeout(() => A.setMode('searching'), 250);
+  setTimeout(() => A.acquire(), 800);
+};
+let last = performance.now();
+(function loop(now) {
+  const dt = (now - last) / 1000; last = now;
+  A.setQuality(+q.value); B.setQuality(+q.value); document.getElementById('qv').textContent = (+q.value).toFixed(2);
+  A.tick(dt); B.tick(dt); requestAnimationFrame(loop);
+})(last);
+window.__lcd = { get A() { return A; }, get B() { return B; } };
+</script>
+</body>
+</html>
