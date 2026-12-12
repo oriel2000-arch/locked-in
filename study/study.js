@@ -1134,7 +1134,7 @@ function along(u, get) {                                               // eased 
 
 let camT = 0, last = performance.now();
 // key-image framing, only for stills: #key hides the displays; kx/ky shift the lens, kz moves the camera in or out
-const KEY = { x: +(params.get('kx') || 0), y: +(params.get('ky') || 0), z: +(params.get('kz') || 1) };
+const KEY = { x: +(params.get('kx') || 0), y: +(params.get('ky') || 0), z: +(params.get('kz') || 1), energy: +(params.get('ke') || 0), fizz: +(params.get('kf') || 0.2) };
 if (params.has('key')) document.documentElement.classList.add('key');
 const t0 = performance.now();
 function frame(now) {
@@ -1155,6 +1155,13 @@ function frame(now) {
   dith.uniforms.uAmt.value = ctl.dither; dith.uniforms.uCell.value = ctl.cell;
   if (!ac) U.uStatic.value += ((1 - amb) - U.uStatic.value) * Math.min(1, dt * 4);
   listen(dt);
+  // key image only: no sound plays when rendering a still, so stand in for a loud moment of the tape,
+  // the windows following the music, a kick landing, a little static in the air
+  if (KEY.energy > 0) {
+    const e = KEY.energy; U.uAudio.value = 1; U.uKick.value = 0.9 * e; U.uSnare.value = 0.6 * e; U.uBass.value = 0.7 * e;
+    for (let i = 0; i < 16; i++) U.uEq.value[i] = e * Math.min(1, Math.max(0.15, 0.62 + 0.38 * Math.sin(i * 1.9 + 0.7) + 0.2 * Math.sin(i * 4.3)));
+    U.uStatic.value = KEY.fizz;
+  }
   // the camera floats around whichever estate you're nearest, pulling back as it crosses between them.
   // The lens stays level and shifts up, so verticals stay vertical.
   camT += dt * ctl.camera * (freeze != null ? 0 : 1);
