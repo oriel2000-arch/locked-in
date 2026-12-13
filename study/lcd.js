@@ -59,27 +59,27 @@ export function createLCD(host, opts = {}) {
   svg.setAttribute('role', 'img'); svg.classList.add('lcd');
   const g0 = document.createElementNS(NS, 'g'); svg.appendChild(g0);
   host.appendChild(svg);
-  let segs = [], text = '', mode = 'dormant', k = 0, vbW = 1, pres = 1, ghost = 1, stagger = opts.stagger ?? 0.9, q = 1, acq = -1, lostT = -1, bloom = 1, peak = 0, rng = 1234567;
+  let segs = [], litCount = 0, build = null, text = '', mode = 'dormant', k = 0, vbW = 1, pres = 1, ghost = 1, stagger = opts.stagger ?? 0.9, q = 1, acq = -1, lostT = -1, bloom = 1, peak = 0, rng = 1234567;
   const rnd = () => ((rng = (rng * 16807) % 2147483647) / 2147483647);
 
   function layout(str) {
     g0.replaceChildren(); segs = [];
-    let x = 0;
+    let x = 0, ci = 0;
     for (const ch of str) {
       if (ch === ' ') { x += CELL.SPACE; continue; }
       if (ch === '.') {                                            // the decimal point: one small square segment
         const el = document.createElementNS(NS, 'rect');
         el.setAttribute('x', x + 2); el.setAttribute('y', H - T); el.setAttribute('width', T); el.setAttribute('height', T);
-        g0.appendChild(el); segs.push({ el, on: true, v: GHOST_LEVEL, spark: 0, drop: 0, rev: 0 }); x += CELL.DOT; continue;
+        g0.appendChild(el); segs.push({ el, on: true, cell: ci++, v: GHOST_LEVEL, spark: 0, drop: 0, rev: 0 }); x += CELL.DOT; continue;
       }
       const on = new Set((GLYPH[ch] || '').split(' ').filter(Boolean));
       const keys = [...new Set([...GHOST, ...on])];
       for (const k of keys) {
         const el = document.createElementNS(NS, 'polygon');
         el.setAttribute('points', POLY[k]); el.setAttribute('transform', `translate(${x} 0)`);
-        g0.appendChild(el); segs.push({ el, on: on.has(k), v: GHOST_LEVEL, spark: 0, drop: 0, rev: 0 });
+        g0.appendChild(el); segs.push({ el, on: on.has(k), cell: ci, v: GHOST_LEVEL, spark: 0, drop: 0, rev: 0 });
       }
-      x += CELL.PITCH;
+      ci++; x += CELL.PITCH;
     }
     const width = Math.max(1, x - (CELL.PITCH - W)), skew = Math.tan(-CELL.SLANT * Math.PI / 180) * H;
     g0.setAttribute('transform', `translate(${skew + 6} 6) skewX(${CELL.SLANT})`);
@@ -87,6 +87,18 @@ export function createLCD(host, opts = {}) {
     svg.setAttribute('viewBox', `0 0 ${vbW} ${H + 12}`);
     svg.style.setProperty('--cells', vbW);
     for (const s of segs) { s.th = 0.05 + rnd() * 0.9; s.vis = pres > s.th; s.want = s.vis; s.t = 0; s.fl = 0; }   // each segment's own threshold
+    // the build order, for a word lit by hand: rounds across the letters, so every letter gets a piece early and the
+    // whole word emerges at once rather than left to right; random within each round
+    const byCell = new Map();
+    for (const s of segs) if (s.on) { if (!byCell.has(s.cell)) byCell.set(s.cell, []); byCell.get(s.cell).push(s); }
+    for (const l of byCell.values()) l.sort(() => rnd() - 0.5);
+    let ord = 0;
+    for (let round = 0; ; round++) {
+      const pick = [...byCell.values()].filter(l => l.length > round).map(l => l[round]);
+      if (!pick.length) break;
+      pick.sort(() => rnd() - 0.5); for (const s of pick) s.ord = ord++;
+    }
+    litCount = ord;
     size();
   }
   function size() { if (k) { svg.style.width = (vbW * k).toFixed(1) + 'px'; svg.style.height = ((H + 12) * k).toFixed(1) + 'px'; } }
@@ -97,6 +109,10 @@ export function createLCD(host, opts = {}) {
     setPresence(x) { pres = Math.min(1, Math.max(0, x)); },
     // how visible the unlit cells are, 0..1
     setGhost(x) { ghost = Math.min(1, Math.max(0, x)); },
+    // lit by hand: the first n segments of the build order are on (null hands back to presence)
+    setBuild(n) { build = n; },
+    get litCount() { return litCount; },
+    pulse() { peak = 1; },
     get text() { return text; }, get mode() { return mode; },
     setText(str, o = {}) {
       str = toLCD(str);
@@ -147,8 +163,8 @@ export function createLCD(host, opts = {}) {
         if (s.drop > 0) target = GHOST_LEVEL * 2;
         // presence: each segment crosses its own threshold, then waits its own moment before it changes, so a word
         // assembles or comes apart piece by piece even if presence jumps at once. A segment about to go flickers first.
-        const want = pres > s.th;
-        if (want !== s.want) { s.want = want; s.t = reduced ? 0 : rnd() * stagger; s.fl = want ? 0 : (reduced ? 0 : 0.12 + rnd() * 0.12); }
+        const want = build != null ? (s.on && s.ord < build) : pres > s.th;
+        if (want !== s.want) { s.want = want; s.t = reduced || build != null ? 0 : rnd() * stagger; s.fl = want ? 0 : (reduced ? 0 : 0.12 + rnd() * 0.12); }
         if (s.want !== s.vis) { s.t -= dt; if (s.t <= 0) { if (s.fl > 0) { s.fl -= dt; if (rnd() < dt * 30) s.drop = 0.03 + rnd() * 0.04; } else { s.vis = s.want; if (s.vis && !reduced) s.drop = rnd() < 0.5 ? 0.04 + rnd() * 0.06 : 0; } } }
         if (!s.vis) target = GHOST_LEVEL;
         if (target <= GHOST_LEVEL * 2) target *= ghost;

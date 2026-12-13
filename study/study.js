@@ -949,7 +949,7 @@ new ResizeObserver(resize).observe(host); resize();
 /* =====================================================================
    SOUND: placeholder broadcast (generated locally), static between stations, smoothed analysis
    ===================================================================== */
-let ac = null, musicG, staticG, analyser, fft, stG = [], rx = [], whistle, whistleG, flutterLfo;
+let ac = null, masterG = null, musicG, staticG, analyser, fft, stG = [], rx = [], whistle, whistleG, flutterLfo;
 // each placeholder station gets its own loop: a different tempo, bassline and chord
 const LOOPS = [   // placeholder broadcasts, one per station, in the station's genre
   { style: 'house', bpm: 124, bass: [0, 0, 3, 0, 5, 3, 0, -2], root: 110 },     // London Underground: house, garage
@@ -991,7 +991,7 @@ async function startAudio() {
   if (ac) { if (ac.state !== 'running') await ac.resume(); return; }
   ac = new (window.AudioContext || window.webkitAudioContext)();
   analyser = ac.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.6; fft = new Uint8Array(analyser.frequencyBinCount);
-  const master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
+  const master = ac.createGain(); master.gain.value = 0.8 * (pwr.done ? 1 : 0.12 + 0.88 * pwr.p); master.connect(ac.destination); masterG = master;
   musicG = ac.createGain(); musicG.gain.value = 0; musicG.connect(analyser); analyser.connect(master);
   staticG = ac.createGain(); staticG.gain.value = 0;
   const lp = ac.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 3200; lp.Q.value = .25; lp.connect(staticG); staticG.connect(master);
@@ -1244,6 +1244,7 @@ function frame(now) {
   const tOff = nav.view - TITLE_U;
   const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.03) / 0.3))) : 0;
   tsig += (tTarget - tsig) * Math.min(1, dt * (tTarget > tsig ? 0.75 : 0.9));
+  powerTick(dt);
   titleLCD.setPresence(reducedMotion ? (tTarget > 0.5 ? 1 : 0) : Math.min(1, tsig / 0.9));
   titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.3) / 0.3))) : 1);   // only the empty cells fade, late
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
@@ -1286,13 +1287,46 @@ function layoutDisplays() {
 layoutDisplays(); addEventListener('resize', layoutDisplays);
 freqLCD.setText(freqAt(nav.view).toFixed(1)); layoutDisplays();      // the dial is there, unpowered, before you tap
 function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1), { acquire: true }); centre(freqLCD, lay.k); }
+// the opening: the title is lit by hand. Touch, and a piece of a letter comes on; hold, and more follow until
+// LOCKED IN is spelt out. Let go and what's lit stays lit. The static swells with it; the last piece locks it in.
 const begin = document.getElementById('begin');
-begin.addEventListener('click', async () => {
-  unlockTapes(); begin.classList.add('gone'); titleOn = true;
-  setTimeout(goLive, reducedMotion ? 0 : 1400);
-  setTimeout(() => { hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); }, reducedMotion ? 0 : 3200);
-  try { await startAudio(); } catch (e) {}
-});
+const pwr = { p: 0, holding: false, done: false, started: false, FULL: 2.5 };
+function powerDown() {
+  if (pwr.done) return;
+  pwr.holding = true;
+  if (!pwr.started) { pwr.started = true; unlockTapes(); begin.classList.add('quiet'); pwr.p = Math.max(pwr.p, 1 / titleLCD.litCount); startAudio().catch(() => {}); }
+}
+function powerUp() { pwr.holding = false; }
+function powerTick(dt) {
+  if (pwr.done || !pwr.started) return;
+  if (pwr.holding) pwr.p = Math.min(1, pwr.p + dt / pwr.FULL);
+  const n = Math.max(1, Math.floor(pwr.p * titleLCD.litCount + 1e-6));
+  titleLCD.setBuild(n);
+  if (masterG) masterG.gain.setTargetAtTime(0.8 * (0.12 + 0.88 * pwr.p), ac.currentTime, 0.05);
+  if (n >= titleLCD.litCount) powerDone();
+}
+function powerDone() {
+  pwr.done = true; pwr.holding = false;
+  titleLCD.setBuild(null); titleOn = true; tsig = 1; titleLCD.pulse();
+  begin.classList.add('gone');
+  if (masterG) masterG.gain.setTargetAtTime(0.8, ac.currentTime, 0.1);
+  lockClick();
+  setTimeout(goLive, reducedMotion ? 0 : 700);
+  setTimeout(() => { hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); }, reducedMotion ? 0 : 2200);
+}
+// a short click of the signal catching
+function lockClick() {
+  if (!ac) return;
+  const t = ac.currentTime, len = 0.05, b = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.008));
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  src.buffer = b; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2; g.gain.value = 0.5;
+  src.connect(f); f.connect(g); g.connect(masterG || ac.destination); src.start(t);
+}
+begin.addEventListener('pointerdown', e => { e.preventDefault(); powerDown(); });
+addEventListener('pointerup', powerUp); addEventListener('pointercancel', powerUp); begin.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !pwr.done) { e.preventDefault(); if (!e.repeat) powerDown(); } });
+addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') powerUp(); });
 
 // the developer controls exist only with #dev in the address; everyone else gets the piece as it is
 const panel = document.getElementById('dev');
@@ -1309,7 +1343,7 @@ document.getElementById('auto').checked = ctl.auto;
 document.getElementById('auto').addEventListener('change', e => { ctl.auto = e.target.checked; autoT = 30; });
 window.addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') panel.classList.toggle('hidden'); });
 }
-if (params.has('clean')) { begin.classList.add('gone'); titleOn = true; tsig = 1; dial.live = true; freqLCD.setMode('locked'); if (panel.isConnected) panel.classList.add('hidden'); }
+if (params.has('clean')) { begin.classList.add('gone'); pwr.done = true; titleOn = true; tsig = 1; dial.live = true; freqLCD.setMode('locked'); if (panel.isConnected) panel.classList.add('hidden'); }
 
 if (REC) {
   // the clock starts where the key image was taken, so the camera begins at the same angle
