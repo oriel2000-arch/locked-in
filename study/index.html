@@ -21,8 +21,15 @@
   #hint.on{opacity:1} #hint.on.gone{opacity:0}
   #stage{touch-action:none}
   .key #dial,.key #title,.key #hint,.key #begin{display:none}
-  #begin{position:fixed;inset:0;display:grid;place-items:center;padding-top:min(34vw,150px);cursor:pointer;color:rgba(255,168,71,.6);font-size:10px;letter-spacing:.42em;text-transform:uppercase;background:transparent;border:0;transition:opacity 1s}
+  #begin{position:fixed;inset:0;display:grid;place-items:center;cursor:pointer;color:rgba(255,168,71,.6);font-size:10px;letter-spacing:.42em;text-transform:uppercase;background:transparent;border:0;transition:opacity 1s}
   #begin.gone{opacity:0;pointer-events:none}
+  /* the opening lines: thin type over the static, one at a time; each letter arrives and leaves on its own */
+  #intro{position:fixed;left:0;right:0;top:42%;transform:translateY(-50%);text-align:center;pointer-events:none;padding:0 28px;
+    color:#ffbf6a;font-weight:300;font-size:clamp(15px,4.2vw,22px);letter-spacing:.06em;line-height:1.5;text-shadow:0 0 10px rgba(255,140,30,.35)}
+  #intro span{opacity:0}
+  #youre{position:fixed;left:0;top:0;pointer-events:none;color:#ffbf6a;font-weight:300;font-size:clamp(13px,3.6vw,18px);letter-spacing:.14em;
+    text-shadow:0 0 10px rgba(255,140,30,.35);opacity:0;white-space:nowrap}
+  .key #intro,.key #youre{display:none}
   #dev{position:fixed;right:14px;top:14px;width:290px;background:rgba(8,8,8,.86);border:1px solid #2a2117;border-radius:8px;padding:10px 12px;color:#c9b8a0;font-size:12px;transition:opacity .3s}
   #dev.hidden{opacity:0;pointer-events:none}
   #dev .row{display:grid;grid-template-columns:110px 1fr 36px;align-items:center;gap:8px;margin:6px 0}
@@ -38,6 +45,7 @@
 <div id="veil"></div>
 <div id="title"></div><div id="dial"></div>
 <div id="hint"></div>
+<div id="intro" aria-live="polite"></div><div id="youre">You're</div>
 <button id="begin">Tap to tune in</button>
 <div id="dev"></div>
 <script type="module" src="study.js"></script>

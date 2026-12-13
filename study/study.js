@@ -1245,8 +1245,12 @@ function frame(now) {
   const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.03) / 0.3))) : 0;
   tsig += (tTarget - tsig) * Math.min(1, dt * (tTarget > tsig ? 0.75 : 0.9));
   titleLCD.setPresence(reducedMotion ? (tTarget > 0.5 ? 1 : 0) : Math.min(1, tsig / 0.9));
-  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.3) / 0.3))) : 1);   // only the empty cells fade, late
+  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.3) / 0.3))) : 0);   // only the empty cells fade, late
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
+  // "You're" rides with the title: there as it forms, gone as it breaks up
+  youreEl.style.opacity = titleOn && youreOn ? Math.min(1, tsig / 0.5) * (1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.06) / 0.2)))) : 0;
+  if (!reducedMotion) youreEl.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
+  if (intro.running) { introTick(dt); if (Math.abs(nav.u - TITLE_U) > 0.015) endIntro(); }   // tuning ends the intro
   titleLCD.tick(dt); freqLCD.tick(dt); nameLCD.tick(dt);
   // glow follows the lock: grows as the station comes clear, gone quicker when you tune away
   const lockedness = smooth(Math.min(1, Math.max(0, (amb - 0.82) / 0.18))) * (1 - smooth(Math.min(1, Math.abs(nav.view - Math.round(nav.view)) / 0.08)));
@@ -1259,6 +1263,8 @@ function frame(now) {
 
 /* ---------------- interface and developer controls ---------------- */
 const dialEl = document.getElementById('dial'), hintEl = document.getElementById('hint');
+const introEl = document.getElementById('intro'), youreEl = document.getElementById('youre');
+let youreOn = false;
 const touch = matchMedia('(pointer: coarse)').matches;
 hintEl.textContent = touch ? 'Swipe to tune' : '←  →  to tune';
 function wake() { if (!nav.touched) { nav.touched = true; setTimeout(() => hintEl.classList.add('gone'), 2500); } }
@@ -1282,17 +1288,52 @@ function layoutDisplays() {
   const tk = Math.min(1.05, (innerWidth - 56) / measure('LOCKED IN'));
   titleLCD.setScale(tk);
   Object.assign(titleLCD.el.style, { left: ((innerWidth - measure('LOCKED IN') * tk) / 2).toFixed(1) + 'px', top: (innerHeight * 0.42 - 31 * tk).toFixed(1) + 'px' });
+  { const tt = innerHeight * 0.42 - 31 * tk, fs = Math.max(13, Math.min(18, innerWidth * 0.036)); youreEl.style.top = (tt - fs * 1.9).toFixed(1) + 'px'; youreEl.style.left = ((innerWidth - youreEl.offsetWidth) / 2).toFixed(1) + 'px'; }
 }
 layoutDisplays(); addEventListener('resize', layoutDisplays);
 freqLCD.setText(freqAt(nav.view).toFixed(1)); layoutDisplays();      // the dial is there, unpowered, before you tap
 function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1), { acquire: true }); centre(freqLCD, lay.k); }
 const begin = document.getElementById('begin');
+// the opening: after the tap, the static starts and the lines come up one at a time, each letter arriving and
+// leaving on its own like the segments do. Then "You're", and LOCKED IN assembles under it. A tap or a turn skips ahead.
+const LINES = ['From concrete towers high over London', 'signals hid along the dial.', 'Voices claimed their number.', 'All that\u2019s left is a memory', 're-emerging from the static.'];
+const IN = 0.9, HOLD = 1.7, OUT = 0.6, LINE = IN + HOLD + OUT;
+const intro = { running: false, t: 0, line: -1, chars: [], started: 0 };
+function showLine(i) {
+  introEl.textContent = '';
+  intro.chars = [...LINES[i]].map(ch => { const sp = document.createElement('span'); sp.textContent = ch; introEl.appendChild(sp);
+    return { sp, tin: Math.random() * IN * 0.75, tout: IN + HOLD + Math.random() * OUT * 0.8 }; });
+}
+function introTick(dt) {
+  intro.t += dt;
+  const i = Math.floor(intro.t / LINE);
+  if (i >= LINES.length) { endIntro(); return; }
+  if (i !== intro.line) { intro.line = i; showLine(i); }
+  const lt = intro.t - i * LINE;
+  for (const c of intro.chars) {
+    let o;
+    if (reducedMotion) o = lt < IN ? lt / IN : lt > IN + HOLD ? 1 - (lt - IN - HOLD) / OUT : 1;
+    else if (lt < c.tin) o = 0;
+    else if (lt < c.tin + 0.18) o = Math.random() < 0.5 ? 1 : 0.15;   // a letter flickers as it arrives
+    else if (lt < c.tout) o = 1;
+    else if (lt < c.tout + 0.14) o = Math.random() < 0.5 ? 0.9 : 0;   // and as it goes
+    else o = 0;
+    c.sp.style.opacity = o;
+  }
+}
+function endIntro() {
+  if (!intro.running) return;
+  intro.running = false; introEl.textContent = '';
+  youreOn = true; titleOn = true;
+  setTimeout(goLive, reducedMotion ? 0 : 1600);
+  setTimeout(() => { hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); }, reducedMotion ? 0 : 3400);
+}
 begin.addEventListener('click', async () => {
-  unlockTapes(); begin.classList.add('gone'); titleOn = true;
-  setTimeout(goLive, reducedMotion ? 0 : 1400);
-  setTimeout(() => { hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); }, reducedMotion ? 0 : 3200);
+  unlockTapes(); begin.classList.add('gone');
+  intro.running = true; intro.t = 0; intro.line = -1; intro.started = performance.now();
   try { await startAudio(); } catch (e) {}
 });
+window.addEventListener('pointerdown', () => { if (intro.running && performance.now() - intro.started > 400) endIntro(); });
 
 // the developer controls exist only with #dev in the address; everyone else gets the piece as it is
 const panel = document.getElementById('dev');
@@ -1309,7 +1350,7 @@ document.getElementById('auto').checked = ctl.auto;
 document.getElementById('auto').addEventListener('change', e => { ctl.auto = e.target.checked; autoT = 30; });
 window.addEventListener('keydown', e => { if (e.key === 'd' || e.key === 'D') panel.classList.toggle('hidden'); });
 }
-if (params.has('clean')) { begin.classList.add('gone'); titleOn = true; tsig = 1; dial.live = true; freqLCD.setMode('locked'); if (panel.isConnected) panel.classList.add('hidden'); }
+if (params.has('clean')) { begin.classList.add('gone'); titleOn = true; youreOn = true; tsig = 1; dial.live = true; freqLCD.setMode('locked'); if (panel.isConnected) panel.classList.add('hidden'); }
 
 if (REC) {
   // the clock starts where the key image was taken, so the camera begins at the same angle
