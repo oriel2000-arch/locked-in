@@ -1242,11 +1242,11 @@ function frame(now) {
   // the title sits at the start of the dial like a station with no tower. After the tap it forms segment by segment,
   // like a tower coming in; tune away and it breaks up and drifts off; come back and it rebuilds.
   const tOff = nav.view - TITLE_U;
-  const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.03) / 0.3))) : 0;
+  const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.15) / 0.24))) : 0;
   tsig += (tTarget - tsig) * Math.min(1, dt * (tTarget > tsig ? 0.75 : 0.9));
   powerTick(dt);
   titleLCD.setPresence(reducedMotion ? (tTarget > 0.5 ? 1 : 0) : Math.min(1, tsig / 0.9));
-  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.3) / 0.3))) : 1);   // only the empty cells fade, late
+  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.36) / 0.2))) : 1);   // only the empty cells fade, late
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
   titleLCD.tick(dt); freqLCD.tick(dt); nameLCD.tick(dt);
   // glow follows the lock: grows as the station comes clear, gone quicker when you tune away
@@ -1262,7 +1262,7 @@ function frame(now) {
 const dialEl = document.getElementById('dial'), hintEl = document.getElementById('hint');
 const touch = matchMedia('(pointer: coarse)').matches;
 hintEl.textContent = touch ? 'Swipe to tune' : '←  →  to tune';
-function wake() { if (!nav.touched) { nav.touched = true; setTimeout(() => hintEl.classList.add('gone'), 2500); } }
+function wake() { if (!nav.touched) nav.touched = true; }
 // the title: before the tap, only its unlit cells. A tap starts the sound and the title forms; the frequency
 // display comes on at the bottom.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches, TITLE_U = -0.45;   // where the dial starts
@@ -1287,32 +1287,33 @@ function layoutDisplays() {
 layoutDisplays(); addEventListener('resize', layoutDisplays);
 freqLCD.setText(freqAt(nav.view).toFixed(1)); layoutDisplays();      // the dial is there, unpowered, before you tap
 function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1), { acquire: true }); centre(freqLCD, lay.k); }
-// the opening: the title is lit by hand. Touch, and a piece of a letter comes on; hold, and more follow until
-// LOCKED IN is spelt out. Let go and what's lit stays lit. The static swells with it; the last piece locks it in.
+// the opening: the title answers the dial. The first nudge lights a few pieces of it; tuning on lights more, by
+// how far you've moved, until LOCKED IN is spelt out. Then it holds a moment and breaks up as you head in.
+// The static starts with the first key press or touch (browsers allow sound only then) and swells with the word.
 const begin = document.getElementById('begin');
-const pwr = { p: 0, holding: false, done: false, started: false, FULL: 2.5 };
-function powerDown() {
-  if (pwr.done) return;
-  pwr.holding = true;
-  if (!pwr.started) { pwr.started = true; unlockTapes(); begin.classList.add('quiet'); pwr.p = Math.max(pwr.p, 1 / titleLCD.litCount); startAudio().catch(() => {}); }
+begin.textContent = touch ? 'Swipe to tune' : '\u2190  \u2192  to tune';
+const pwr = { p: 0, done: false, started: false, BUILD: 0.1 };
+function powerOn() {   // the first gesture: unlock the sound
+  if (pwr.started || pwr.done) return;
+  pwr.started = true; unlockTapes(); startAudio().catch(() => {});
 }
-function powerUp() { pwr.holding = false; }
 function powerTick(dt) {
-  if (pwr.done || !pwr.started) return;
-  if (pwr.holding) pwr.p = Math.min(1, pwr.p + dt / pwr.FULL);
+  if (pwr.done) return;
+  const moved = Math.abs(nav.view - TITLE_U);
+  if (moved < 0.002 && pwr.p === 0) return;                         // nothing until you touch the dial
+  begin.classList.add('gone');
+  pwr.p = Math.max(pwr.p, Math.min(1, moved / pwr.BUILD), 3 / titleLCD.litCount);   // one way: the first nudge always lights a few
   const n = Math.max(1, Math.floor(pwr.p * titleLCD.litCount + 1e-6));
   titleLCD.setBuild(n);
   if (masterG) masterG.gain.setTargetAtTime(0.8 * (0.12 + 0.88 * pwr.p), ac.currentTime, 0.05);
   if (n >= titleLCD.litCount) powerDone();
 }
 function powerDone() {
-  pwr.done = true; pwr.holding = false;
+  pwr.done = true;
   titleLCD.setBuild(null); titleOn = true; tsig = 1; titleLCD.pulse();
-  begin.classList.add('gone');
   if (masterG) masterG.gain.setTargetAtTime(0.8, ac.currentTime, 0.1);
   lockClick();
-  setTimeout(goLive, reducedMotion ? 0 : 700);
-  setTimeout(() => { hintEl.classList.add('on'); setTimeout(() => hintEl.classList.add('gone'), 9000); }, reducedMotion ? 0 : 2200);
+  setTimeout(goLive, reducedMotion ? 0 : 500);
 }
 // a short click of the signal catching
 function lockClick() {
@@ -1323,10 +1324,8 @@ function lockClick() {
   src.buffer = b; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2; g.gain.value = 0.5;
   src.connect(f); f.connect(g); g.connect(masterG || ac.destination); src.start(t);
 }
-begin.addEventListener('pointerdown', e => { e.preventDefault(); powerDown(); });
-addEventListener('pointerup', powerUp); addEventListener('pointercancel', powerUp); begin.addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !pwr.done) { e.preventDefault(); if (!e.repeat) powerDown(); } });
-addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') powerUp(); });
+addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) powerOn(); });
+addEventListener('pointerdown', powerOn); addEventListener('touchend', powerOn);
 
 // the developer controls exist only with #dev in the address; everyone else gets the piece as it is
 const panel = document.getElementById('dev');
