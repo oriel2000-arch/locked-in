@@ -725,11 +725,41 @@ for (let k = 0; k < 6000; k++) {
 // far: a faint shell low on the horizon, almost still
 for (let k = 0; k < 2000; k++) { const a = rnd() * 6.283, r = 220 + rnd() * 500; dust(Math.cos(a) * r, Math.pow(rnd(), 2.2) * 120, Math.sin(a) * r, 2, 0.04 + rnd() * rnd() * 0.2, MK.dot, 0.05); }
 
+/* ---------------- London from the air: only seen from the sky the opening hangs in. Streets as dotted sodium lines on a few
+   competing grids, lit windows in loose clusters, and the river as a dark band winding through with a little light on its
+   banks. Kept in its own layer and drawn only while you're up there. ---------------- */
+const AIR_FIRST = home.length / 3;
+{
+  const C0 = STATIONS[0].mid, R = 1700;
+  const river = (x, z) => z - (180 * Math.sin(x / 520 + 0.6) + 90 * Math.sin(x / 210 + 2.1) + 120);   // signed distance-ish to the Thames
+  const air = (x, y, z, c, b, m, size) => { home.push(C0.x + x, y, C0.z + z); colr.push(c.r, c.g, c.b); attr.push(0, rnd() * 6.283, 15, b); winId.push(rnd()); mark.push(m, 0, 0, 0); extra.push(rnd(), size); towerIx.push(NS); };
+  const grids = [0.35, 1.05, 2.4];
+  for (let k = 0; k < 420; k++) {                                                   // streets
+    const r = 60 + Math.pow(rnd(), 0.7) * R, a = rnd() * 6.283, x0 = Math.cos(a) * r, z0 = Math.sin(a) * r;
+    const dir = grids[Math.floor(rnd() * 3)] + (rnd() - .5) * 0.5, len = 60 + rnd() * 260, b = 0.18 + rnd() * 0.25;
+    for (let t = 0; t < len; t += 5 + rnd() * 3) {
+      const x = x0 + Math.cos(dir) * t, z = z0 + Math.sin(dir) * t;
+      if (Math.abs(river(x, z)) < 34) break;
+      air(x, 0.2, z, C('sodium'), b * (0.7 + 0.6 * rnd()), MK.dot, 0.5);
+    }
+  }
+  for (let k = 0; k < 1700; k++) {                                                  // lit windows, in clusters
+    const r = 40 + Math.pow(rnd(), 0.8) * R, a = rnd() * 6.283, cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    if (Math.abs(river(cx, cz)) < 40) continue;
+    const n = 2 + Math.floor(rnd() * 9), hgt = Math.pow(rnd(), 2) * 40, c = pickCol();
+    for (let i = 0; i < n; i++) air(cx + (rnd() - .5) * 14, rnd() * hgt, cz + (rnd() - .5) * 14, c, 0.25 + rnd() * 0.55, MK.dot, 0.6);
+  }
+  for (let x = -R; x < R; x += 7) for (const side of [-1, 1]) if (rnd() < 0.55) {   // the river's banks catch a little light
+    const z = 180 * Math.sin(x / 520 + 0.6) + 90 * Math.sin(x / 210 + 2.1) + 120 + side * (36 + rnd() * 6);
+    air(x, 0.2, z, C('amber'), 0.14 + rnd() * 0.2, MK.dot, 0.5);
+  }
+}
+
 /* ---------------- the point material: formation, drift, darkness, audio, marks ---------------- */
 const U = {
   uTime: { value: 0 }, uSignal: { value: 0 }, uSig: { value: new Array(16).fill(0) }, uCtr: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) }, uCam: { value: new THREE.Vector3() }, uFocus: { value: new THREE.Vector3() }, uNear: { value: new Array(16).fill(1) }, uStatic: { value: 1 }, uDensity: { value: 1 }, uProj: { value: 1000 }, uPR: { value: 1 }, uAspect: { value: 1.7 },
   uBass: { value: 0 }, uMid: { value: 0 }, uHigh: { value: 0 }, uReact: { value: 1 }, uNeg: { value: 0.5 },
-  uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 },
+  uSize: { value: 1 }, uKick: { value: 0 }, uSnare: { value: 0 }, uEq: { value: new Array(16).fill(0) }, uEqAmt: { value: 0.8 }, uAudio: { value: 0 }, uAir: { value: 0 },
 };
 // one geometry per estate, so only the ones near you on the dial are drawn; one more for the dust and the horizon
 function sliceGeo(a, b) {
@@ -742,7 +772,7 @@ STATIONS.forEach((S, i) => U.uCtr.value[i].copy(S.mid));
 const pointsMat = new THREE.ShaderMaterial({
   uniforms: U, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
   vertexShader: `
-    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio; uniform float uEq[16]; uniform float uStatic; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
+    uniform float uTime, uSignal, uDensity, uProj, uPR, uAspect, uBass, uMid, uHigh, uReact, uNeg, uSize, uKick, uSnare, uEqAmt, uAudio, uAir; uniform float uEq[16]; uniform float uStatic; uniform float uSig[16]; uniform float uNear[16]; uniform vec3 uCtr[16]; uniform vec3 uCam, uFocus;
     attribute float aTower; attribute vec3 aColor; attribute vec4 aAttr; attribute float aWin; attribute vec4 aMark; attribute vec2 aX;
     varying vec3 vC; varying float vA; varying float vM; varying float vPx; varying vec2 vDir;
     float h(float n){ return fract(sin(n)*43758.5453); }
@@ -769,11 +799,15 @@ const pointsMat = new THREE.ShaderMaterial({
       vec3 homeP = position; vec3 p; float e = 0.0; float b = bright;
       int ti = int(aTower + 0.5); float sig = uSig[ti]; float wv = 1.0;
       if (kind > 11.5 && kind < 12.5) homeP += uFocus*0.85;                            // the far city keeps to the horizon, with a little parallax
-      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5 && kind < 13.5; bool isMist = kind > 13.5;
+      bool isDust = kind > 8.5 && kind < 9.5; bool isRoute = kind > 12.5 && kind < 13.5; bool isMist = kind > 13.5 && kind < 14.5; bool isAir = kind > 14.5;
       if (isRoute) {
         p = homeP; e = 1.0;
         float df = length(homeP.xz - uFocus.xz);
         b *= (1.0 - smoothstep(70.0, 240.0, df)) * (1.0 - 0.75*uSig[${NS}]);   // up as you pass, away behind you, quiet when you're locked in
+      } else if (isAir) {
+        // London from the sky: steady, a slow shimmer, there only while you're up high
+        p = homeP; e = 1.0;
+        b = 1.5 * bright * uAir * (0.8 + 0.2*sin(uTime*0.7 + ph*5.0));
       } else if (isMist) {
         // street mist: drifts slowly, mostly sideways. Lamp light comes with the estate; the tower's light with the lock
         p = homeP + drift(homeP, ph, uTime*0.35) * vec3(3.0, 0.5, 3.0); e = 1.0;
@@ -835,7 +869,7 @@ const pointsMat = new THREE.ShaderMaterial({
       b *= wv;                                                          // waiting points stay dark until they're nearly home (windows included)
       // the air fizzes with the static: every floating particle flickers on its own fast rhythm, livelier the more static
       // there is, settling as a station comes clear. Now and then one sparks. Formed marks and the street stay steady.
-      float loose = isDust ? 1.0 : isRoute ? 0.0 : 1.0 - smoothstep(0.5, 0.95, e);
+      float loose = isDust ? 1.0 : (isRoute || isAir) ? 0.0 : 1.0 - smoothstep(0.5, 0.95, e);
       if (loose > 0.0) {
         float rate = 11.0 + 14.0*h(id*2.7);
         float r = h(floor(uTime*rate) + id*0.31);
@@ -845,7 +879,7 @@ const pointsMat = new THREE.ShaderMaterial({
       }
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       float d = max(-mv.z, 0.1);
-      b *= exp(-d*0.0028);
+      b *= exp(-d*(isAir ? 0.0009 : 0.0028));
       if (isDust) b *= smoothstep(3.0, 14.0, d);                          // nothing pops right in front of the lens
       // the mark: noise is dots; a formed point takes its own shape
       float fm = isDust || isRoute ? 1.0 : smoothstep(0.6, 0.95, e);
@@ -876,7 +910,8 @@ const pointsMat = new THREE.ShaderMaterial({
     }`,
 });
 const estatePts = STATIONS.map(S => { const p = new THREE.Points(sliceGeo(S.first, S.last), pointsMat); p.frustumCulled = false; scene.add(p); return p; });
-{ const p = new THREE.Points(sliceGeo(STATIONS[NS - 1].last, home.length / 3), pointsMat); p.frustumCulled = false; scene.add(p); }
+{ const p = new THREE.Points(sliceGeo(STATIONS[NS - 1].last, AIR_FIRST), pointsMat); p.frustumCulled = false; scene.add(p); }
+const airPts = new THREE.Points(sliceGeo(AIR_FIRST, home.length / 3), pointsMat); airPts.frustumCulled = false; airPts.visible = false; scene.add(airPts);
 
 /* ---------------- the beacon on the service tower: appears first, blinks slowly ---------------- */
 const beaconMat = new THREE.ShaderMaterial({
@@ -1116,14 +1151,14 @@ let recF = null;
    TUNING: position along the walk is the frequency. Arrows or a swipe move you; near a station the dial
    eases onto it and the tower locks in. Empty dial between stations passes quickly.
    ===================================================================== */
-const BAND = [87.5, 108.0], EDGE = 0.7;
+const BAND = [87.5, 108.0], EDGE = 0.7, EDGE_LO = 1.4;   // the bottom of the dial is longer: it's the sky the opening hangs in
 function freqAt(u) {
-  if (u <= 0) return STATIONS[0].f + u / EDGE * (STATIONS[0].f - BAND[0]);
+  if (u <= 0) return STATIONS[0].f + u / EDGE_LO * (STATIONS[0].f - BAND[0]);
   if (u >= NS - 1) return STATIONS[NS - 1].f + (u - NS + 1) / EDGE * (BAND[1] - STATIONS[NS - 1].f);
   const i = Math.floor(u), t = u - i; return STATIONS[i].f + t * (STATIONS[i + 1].f - STATIONS[i].f);
 }
 function uAt(f) {
-  if (f <= STATIONS[0].f) return (f - STATIONS[0].f) / (STATIONS[0].f - BAND[0]) * EDGE;
+  if (f <= STATIONS[0].f) return (f - STATIONS[0].f) / (STATIONS[0].f - BAND[0]) * EDGE_LO;
   if (f >= STATIONS[NS - 1].f) return NS - 1 + (f - STATIONS[NS - 1].f) / (BAND[1] - STATIONS[NS - 1].f) * EDGE;
   for (let i = 0; i < NS - 1; i++) if (f <= STATIONS[i + 1].f) return i + (f - STATIONS[i].f) / (STATIONS[i + 1].f - STATIONS[i].f);
   return 0;
@@ -1131,11 +1166,11 @@ function uAt(f) {
 const params = new URLSearchParams(location.hash.slice(1));
 for (const k of ['density', 'size', 'eq', 'camera', 'neg', 'dither', 'cell', 'react']) if (params.has(k)) ctl[k] = +params.get(k);
 const freeze = params.has('t') ? +params.get('t') : null;
-const nav = { u: params.has('f') ? uAt(+params.get('f')) : -0.45, v: 0, dir: 0, touched: false };
+const nav = { u: params.has('f') ? uAt(+params.get('f')) : -EDGE_LO, v: 0, dir: 0, touched: false };
 nav.view = nav.u;   // what you see and hear: glides after the dial, about half a second behind a tap
 const sig = new Array(NS).fill(0);
 
-const clampU = u => Math.max(-EDGE, Math.min(NS - 1 + EDGE, u));
+const clampU = u => Math.max(-EDGE_LO, Math.min(NS - 1 + EDGE, u));
 const keys = new Set();
 // a tap nudges the dial a fraction for fine tuning; holding the key travels
 let holdT = 0;
@@ -1163,8 +1198,8 @@ function steer(dt) {
   held = Math.max(0, held - dt);
   if (held > 0) { nav.u = clampU(nav.u); return; }                    // a finger on the glass is in charge
   if (!dir || holdT <= 0.25) nav.v *= Math.exp(-dt * 2.2);            // no pull towards stations: the dial rests where you leave it
-  nav.u = Math.max(-EDGE, Math.min(NS - 1 + EDGE, nav.u + nav.v * dt));
-  if (nav.u <= -EDGE || nav.u >= NS - 1 + EDGE) nav.v *= -0.2;
+  nav.u = Math.max(-EDGE_LO, Math.min(NS - 1 + EDGE, nav.u + nav.v * dt));
+  if (nav.u <= -EDGE_LO || nav.u >= NS - 1 + EDGE) nav.v *= -0.2;
 }
 let autoT = 0, autoTarget = null;
 
@@ -1209,7 +1244,9 @@ function frame(now) {
   camT += dt * ctl.camera * (freeze != null ? 0 : 1);
   const ct = freeze != null ? freeze * ctl.camera : camT;
   const fx = along(nav.view, i => STATIONS[i].mid.x), fz = along(nav.view, i => STATIONS[i].mid.z);
-  const edgeOut = nav.view < 0 ? -nav.view : nav.view > NS - 1 ? nav.view - NS + 1 : 0;
+  const edgeOut = nav.view < 0 ? Math.min(-nav.view, 0.45) : nav.view > NS - 1 ? nav.view - NS + 1 : 0;
+  // the opening hangs high over London; tuning down from it is one long descent to street level at the first tower
+  const air = 1 - smooth(Math.min(1, Math.max(0, (nav.view - TITLE_U - 0.25) / (EDGE_LO - 0.35))));
   const gap = nav.view > 0 && nav.view < NS - 1 ? Math.sin(Math.PI * (nav.view - Math.floor(nav.view))) : 0;
   const face = along(nav.view, i => STATIONS[i].site.rot);
   const ang = 0.45 - face + ct * 0.012 + 0.15 * Math.sin(ct * 0.013);
@@ -1217,11 +1254,13 @@ function frame(now) {
   estatePts.forEach((p, i) => { p.visible = Math.abs(nav.view - i) < 1.3; });
   const rad = KEY.z * (150 * scale + 14 * Math.sin(ct * 0.017 + 1.0) + 5 * gap + 60 * edgeOut - 8 * amb) * (camera.aspect < 0.8 ? 1.2 : 1);
   const hgt = 7 + 4 * Math.sin(ct * 0.011 + 2.0) + 2 * Math.sin(ct * 0.029) + 3 * gap;
-  camera.position.set(fx + Math.sin(ang) * rad, hgt, fz + Math.cos(ang) * rad);
-  camera.lookAt(fx, hgt, fz);
+  const up = 330 * air, back = 230 * air;
+  U.uAir.value = air; airPts.visible = air > 0.005;
+  camera.position.set(fx + Math.sin(ang) * (rad + back), hgt + up, fz + Math.cos(ang) * (rad + back));
+  camera.lookAt(fx, hgt + up * 0.42, fz);                                // up high it looks down across the city
   camera.updateProjectionMatrix();
   const focusY = along(nav.view, i => STATIONS[i].TH * 0.5 + 3) * (1 - 0.65 * gap) + 3 * Math.sin(ct * 0.009);   // between stations the view drops to street level
-  camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad;
+  camera.projectionMatrix.elements[9] = camera.projectionMatrix.elements[5] * (focusY - hgt) / rad * (1 - air);
   camera.projectionMatrix.elements[8] += KEY.x; camera.projectionMatrix.elements[9] += KEY.y;   // key-image framing: lens shift only, verticals stay vertical
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   U.uCam.value.copy(camera.position); U.uFocus.value.set(fx, 0, fz);
@@ -1242,12 +1281,14 @@ function frame(now) {
   // the title sits at the start of the dial like a station with no tower. After the tap it forms segment by segment,
   // like a tower coming in; tune away and it breaks up and drifts off; come back and it rebuilds.
   const tOff = nav.view - TITLE_U;
-  const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.15) / 0.24))) : 0;
+  const tTarget = titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.2) / 0.3))) : 0;
   tsig += (tTarget - tsig) * Math.min(1, dt * (tTarget > tsig ? 0.75 : 0.9));
   powerTick(dt);
   titleLCD.setPresence(reducedMotion ? (tTarget > 0.5 ? 1 : 0) : Math.min(1, tsig / 0.9));
-  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.36) / 0.2))) : 1);   // only the empty cells fade, late
+  titleLCD.setGhost(titleOn ? 1 - smooth(Math.min(1, Math.max(0, (Math.abs(tOff) - 0.42) / 0.15))) : 1);   // only the empty cells fade, late
   if (!reducedMotion) titleLCD.el.style.transform = `translateX(${(-tOff * innerWidth * 0.45).toFixed(1)}px)`;
+  // the frequency waits until the title has gone, then comes on segment by segment; back in the sky it goes again
+  if (pwr.done) { const fOn = tOff > 0.5; if (fOn && !dial.live) goLive(); freqLCD.setPresence(fOn ? 1 : 0); freqLCD.setGhost(fOn ? 1 : 0); }
   titleLCD.tick(dt); freqLCD.tick(dt); nameLCD.tick(dt);
   // glow follows the lock: grows as the station comes clear, gone quicker when you tune away
   const lockedness = smooth(Math.min(1, Math.max(0, (amb - 0.82) / 0.18))) * (1 - smooth(Math.min(1, Math.abs(nav.view - Math.round(nav.view)) / 0.08)));
@@ -1265,8 +1306,8 @@ hintEl.textContent = touch ? 'Swipe to tune' : '←  →  to tune';
 function wake() { if (!nav.touched) nav.touched = true; }
 // the title: before the tap, only its unlit cells. A tap starts the sound and the title forms; the frequency
 // display comes on at the bottom.
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches, TITLE_U = -0.45;   // where the dial starts
-const titleLCD = createLCD(document.getElementById('title'), { stagger: 1.1 }), freqLCD = createLCD(dialEl), nameLCD = createLCD(dialEl, { stagger: 0.4 });
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches, TITLE_U = -EDGE_LO;  // where the dial starts: high above the city
+const titleLCD = createLCD(document.getElementById('title'), { stagger: 1.1 }), freqLCD = createLCD(dialEl, { stagger: 0.5 }), nameLCD = createLCD(dialEl, { stagger: 0.4 });
 const dial = { live: false, on: -1 };
 let titleOn = false, tsig = 0;
 titleLCD.setText('LOCKED IN'); titleLCD.setMode('locked'); titleLCD.setPresence(0);
@@ -1285,8 +1326,8 @@ function layoutDisplays() {
   Object.assign(titleLCD.el.style, { left: ((innerWidth - measure('LOCKED IN') * tk) / 2).toFixed(1) + 'px', top: (innerHeight * 0.42 - 31 * tk).toFixed(1) + 'px' });
 }
 layoutDisplays(); addEventListener('resize', layoutDisplays);
-freqLCD.setText(freqAt(nav.view).toFixed(1)); layoutDisplays();      // the dial is there, unpowered, before you tap
-function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1), { acquire: true }); centre(freqLCD, lay.k); }
+freqLCD.setText(freqAt(nav.view).toFixed(1)); freqLCD.setMode('locked'); freqLCD.setPresence(0); freqLCD.setGhost(0); layoutDisplays();   // no dial until the title has gone
+function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1)); centre(freqLCD, lay.k); }
 // the opening: the title answers the dial. The first nudge lights a few pieces of it; tuning on lights more, by
 // how far you've moved, until LOCKED IN is spelt out. Then it holds a moment and breaks up as you head in.
 // The static starts with the first key press or touch (browsers allow sound only then) and swells with the word.
@@ -1313,7 +1354,6 @@ function powerDone() {
   titleLCD.setBuild(null); titleOn = true; tsig = 1; titleLCD.pulse();
   if (masterG) masterG.gain.setTargetAtTime(0.8, ac.currentTime, 0.1);
   lockClick();
-  setTimeout(goLive, reducedMotion ? 0 : 500);
 }
 // a short click of the signal catching
 function lockClick() {
