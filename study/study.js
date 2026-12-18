@@ -1332,7 +1332,7 @@ function goLive() { dial.live = true; freqLCD.setText(freqAt(nav.view).toFixed(1
 // how far you've moved, until LOCKED IN is spelt out. Then it holds a moment and breaks up as you head in.
 // The static starts with the first key press or touch (browsers allow sound only then) and swells with the word.
 const begin = document.getElementById('begin');
-begin.textContent = touch ? 'Swipe to tune' : '\u2190  \u2192  to tune';
+begin.textContent = 'Move left or right to tune';
 const pwr = { p: 0, done: false, started: false, BUILD: 0.1 };
 function powerOn() {   // the first gesture: unlock the sound
   if (pwr.started || pwr.done) return;
